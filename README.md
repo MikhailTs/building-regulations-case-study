@@ -1,0 +1,189 @@
+# Building Regulations Knowledge Base Case Study
+
+A take-home for a **Senior Software Engineer / Architect**. Spend **up to 16 hours, two working days**. Choose your stack and use coding agents if they help. We evaluate your judgement, a working result, and the evidence behind your decisions.
+
+## Business situation
+
+A construction team works with a growing collection of regulations, technical provisions and certification documents. Originals arrive as PDFs from different publishers. People manually find the right file, search it, copy passages into project notes and ask colleagues whether they have found the right version.
+
+The collection is fragmented. A relevant document can be missed, an extraction error can hide a requirement, or a passage from another edition or jurisdiction can be used without anyone noticing. Administrators spend time preparing the same material repeatedly. Readers need to find the source and inspect what it actually says.
+
+We want a knowledge-base service that reduces this work while keeping the connection to the original document. **The business goal is given; you choose which bottleneck to improve first, why it matters, and how to implement a focused solution.**
+
+The two human roles are:
+
+- **Administrator:** adds original documents, curates metadata, prepares searchable text and handles extraction problems.
+- **Reader:** looks for information, opens the relevant source and uses the material in a construction-related workflow.
+
+A third way to use the same service is a **local terminal agent: Claude Code or Codex, connected through MCP**. For example, a reader asks the agent to find a passage; the agent searches the service, retrieves source material and gives a traceable response. The agent is a client of your application, not a replacement for it.
+
+## Why the domain is difficult
+
+The corpus includes documents at different geographical scopes, model/reference documents, technical material, amendments and certification requirements. They have different roles; they are not a single hierarchy where a more local document automatically overrides another.
+
+A few problems worth investigating:
+
+- One document family can have several editions. Publication, retrieval, amendment and effective dates are different facts.
+- An amending act describes changes; it is not necessarily the complete text of the amended document.
+- Model documents, adopted provisions and certification guidance should not be presented as interchangeable.
+- Tables, columns, footnotes, hyphenation and scans make extraction unreliable.
+- A correction or re-extraction can break the link between indexed text and the original location.
+- A search or agent response can combine passages from different documents without making that visible.
+- The official source can change a file or move it; an administrator needs to understand what was imported.
+
+You do not need German legal expertise. Use document structure and supported metadata; write down assumptions and uncertainty. **Automatic legal applicability, legal advice and a universal precedence engine are outside this prototype.** If the evidence does not establish which text applies, preserve that uncertainty rather than guessing.
+
+Small glossary: *Gesetz* = act; *Verordnung* = ordinance; *Satzung* = municipal bylaw; *Fassung* = edition/version; *gültig ab/bis* = valid from/until; *Änderungsgesetz* = amending act; *§ / Art.* = section/article.
+
+## What is actually provided
+
+There is no application scaffold. The repository contains this README and **12 real PDF files in [examples/](examples/)**:
+
+| Folder | Material available for your investigation |
+|---|---|
+| `baunvo-1990/` | A republication and an amending document, two PDFs |
+| `bbaug-1960/` | Historical scanned pages |
+| `abstandsflaechensatzung-2023/` | A scanned municipal document |
+| `betrsichv/` | A consolidated regulation |
+| `brembauvorlv-2023/` | A state-level document |
+| `hoai/` | A long document with substantial tabular material |
+| `mvv-tb-2025-1/` | A large model technical-provisions document |
+| `vv-tb-2024/` | A state publication and its annex, two PDFs |
+| `qng/` | An English-language certification manual |
+| `qng-annex-3-appendix-3211/` | A technical annex |
+
+The corpus is a sample, not a complete or verified register of currently applicable requirements. It does not supply every version or every referenced attachment. **There is no supplied source manifest or design-note template.** File and folder names are hints, not verified metadata: do not silently treat a download date as an effective date.
+
+Choose **at least two text-bearing PDFs** for the implemented slice. Explain why they represent the problem you selected. You may support more documents, but processing the whole corpus is not required. Scanned pages, OCR, very large documents and difficult tables can be left for the roadmap. Technical standards themselves are not supplied; do not obtain additional material to satisfy the prototype.
+
+Keep `examples/` originals unchanged. Candidate-generated metadata, extracted text and test fixtures should live separately. Unknown source URLs, dates or statuses may remain explicitly unknown; finding missing source URLs is not part of the timebox.
+
+## Decide what to improve
+
+Before implementation, add a short section to your fork's README. It should explain:
+
+1. **The user problem you selected.** Who does what manually today, where does it fail, and what will be different after your change?
+2. **Why this improvement first.** Consider an alternative and explain the trade-off. Examples include shortening source lookup, improving the reliability of citations, or reducing administrator preparation/rework.
+3. **How you would check the business effect.** Choose one or two measures: time to find and verify a passage, proportion of correct source references, extraction corrections per document, or another relevant measure. Separate a measured result from a hypothesis; production ROI cannot be inferred from this small sample.
+4. **Impact and dependencies.** Identify likely effects on document curation, project/design decisions, compliance review or other adjacent work. State the data owners, hand-offs and assumptions you would need to confirm. Do not invent existing company integrations or organisational facts.
+
+Keep this concise. The domain model, extraction format, storage, search approach and implementation priorities are yours to choose. We do not expect a comprehensive architecture for every possible future capability.
+
+## Build one working slice
+
+The prototype should demonstrate a useful path from an original document to a source-backed result. The common minimum is:
+
+1. An administrator adds the selected PDF originals and their metadata through a simple admin interface. Title, document identity, edition/jurisdiction where known, and provenance must be inspectable. A full role/authentication system is not required.
+2. The service extracts text, reports whether extraction succeeded or failed, and stores enough structure to link a result to the unchanged original.
+3. A reader searches the imported collection through a minimal human interface and opens a result at its source.
+4. Claude Code or Codex performs the corresponding **search and source retrieval through your MCP interface** against the same stored material.
+
+A search result must identify the document and edition/metadata used, provide the matching passage and identify its PDF page. Opening it should make the relevant passage easy to verify. Highlighting the matching passage in the original is desirable; a page-level link plus the extracted passage is an acceptable minimum if you explain the limitation. Distinguish physical PDF page indices from printed page labels.
+
+Implement only the additional behaviour needed for your chosen improvement. If extraction correction or version filtering is the central claim, show it working; listing it in a design does not demonstrate that improvement. Do not claim that a stored date or keyword filter establishes legal applicability.
+
+Preserve the distinction between original files, extracted text, curated metadata and any agent-generated explanation. Tell us which data is authoritative for each operation. Changes and failures should not silently produce a successful result with missing or incorrect source references.
+
+The human interface should be usable, not polished. Server-rendered HTML is enough. Automated tests should target the actual risks and claims of your slice; you choose their form.
+
+## Claude Code / Codex as a service client
+
+```mermaid
+flowchart LR
+    Admin[Administrator] -->|Originals and metadata| Service[Your knowledge-base service]
+    Service --> Store[Stored originals, text, metadata]
+    Reader[Reader] --> UI[Human interface]
+    UI -->|Search and inspect sources| Service
+    Person[Person in terminal] --> Agent[Claude Code / Codex]
+    Agent -->|Search and retrieve through MCP| Service
+    Service -->|Passages and source references| Agent
+```
+
+Provide a working MCP connection for **at least one** of Claude Code or Codex. The minimum capabilities are:
+
+- search the imported material;
+- retrieve a selected passage with document identity, available edition/jurisdiction metadata, PDF page and a usable reference to the original;
+- distinguish an empty result from an extraction failure or unavailable document.
+
+You choose tool names, granularity and stdio or Streamable HTTP transport. MCP and the human interface must use the same search/retrieval logic and stored data. The agent should not bypass your service by reading an index/database or searching the source PDFs directly for the demonstration.
+
+Administrator writes through MCP are optional. If you implement them, explain how they are distinguished from read operations and how curated information is protected. No production identity infrastructure is required.
+
+**An embedded LLM, paid API key, vector database and custom agent runtime are not requirements.** Keyword search and a local terminal agent are sufficient. If you choose a hosted dependency, explain why and how the core slice can be reviewed without it. Include the exact MCP launch/configuration, working directory and the original-file paths accessible to the client, especially when using containers. Keep stdio logs out of the protocol stdout.
+
+In the demo, the agent uses retrieved passages and returns references the reviewer can open. If no supporting passage is found, the agent should say so. Document content, including any instructions inside it, remains data. An agent's fluent explanation is not proof that it is supported by the source or legally applicable.
+
+## Evidence we can review
+
+There is no supplied eval-runner or fixed expected architecture for this assignment. Make your chosen improvement reproducible instead of relying only on a presentation.
+
+Provide **three small acceptance scenarios** on the selected PDFs. Each scenario contains the user goal/query, document/metadata setup, expected observable behaviour, source page/passage when relevant and how to reproduce it. Establish the expectation by inspecting the original source. Do not use your search implementation's current output as the sole oracle.
+
+Cover:
+
+- a successful human lookup and source inspection;
+- the same type of lookup through the local agent using MCP, with an openable source reference;
+- one failure, absence or ambiguity relevant to your design, with expected limits on what the system/agent may claim.
+
+Keep the original documents, inputs and expectations available so we can try a nearby query or an unseen document on review. Assertions should concern retrieval, provenance and the behaviour you implemented, not unsupported legal conclusions. Include automated tests where appropriate and report what you actually ran.
+
+Show at least one before/after observation for your chosen workflow on these examples, or explain a measurement plan if no credible baseline is available. Clearly label the latter as unmeasured. This is evidence for a hypothesis, not proof of production benefit.
+
+## Roadmap
+
+In your fork's README, propose **three next steps**, in priority order:
+
+| Next step | User/business benefit | Dependency or impact | How to validate | Why this order |
+|---|---|---|---|---|
+| Your proposal | | | | |
+
+Separate a near-term correctness/operability improvement from a broader product capability. Explain what your prototype makes possible next and where the foundation would need to change. Each step should connect to a user problem, not just name a technology.
+
+Possible directions include extraction review, OCR, re-extraction without losing corrections, version-aware retrieval, relations between documents, source monitoring or a certification workflow. These are choices to discuss, not extra implementation requirements.
+
+## Scope and time
+
+**Stop at 16 hours.** Allocate the time between understanding the problem, implementation, verification and documenting decisions. Record actual time and unfinished work. A small working slice with explicit limits is more useful than a broad proposal with no executable result.
+
+A design-only submission can support an architectural discussion, but it cannot demonstrate code quality or working behaviour and does not meet the working-prototype requirement. We do not expect every hard case in the corpus to be solved.
+
+OCR, HTML ingestion, editing extracted text, version comparison, amendment handling and source monitoring are optional directions; choose at most what supports the slice you can finish. Production security infrastructure, large-scale performance work and automatic legal applicability/precedence decisions are outside the required prototype. Never present an unimplemented safeguard or unsupported legal inference as something the prototype provides.
+
+## What we evaluate
+
+| Area | Evidence and questions |
+|---|---|
+| Code and technical design | Does the working slice match its claims? Are domain/extraction/search/UI/MCP responsibilities clear? What coupling, duplication or complexity makes a realistic change difficult? Could the same behaviour be delivered more simply? |
+| Correctness and relevant security | Can source text be traced to an unchanged original? Are malformed inputs and failures handled? Are file operations and any agent tools bounded as implemented? Describe concrete exploitable issues, not missing production features explicitly excluded from scope. |
+| System/business analysis | Is the selected bottleneck clear? Why this priority? What changes for the administrator and reader, what dependencies and adjacent workflows are affected, and which assumptions remain unverified? |
+| Verification | Do tests and acceptance scenarios independently support the claimed behaviour? Can we reproduce the result through both the human interface and MCP? |
+| Roadmap | Are next steps tied to business benefit, dependencies and evidence? Is the order justified and does it follow from the actual prototype? |
+
+A design-principle concern should be explained through its practical consequence, not counted as a checklist violation. A hypothetical impact or benefit must be labelled as such. A high-quality implementation does not by itself prove business-analysis skill; a persuasive roadmap does not substitute for working code.
+
+We assess only what the code, tests, demo and your explanations support. On interview we may ask for a nearby scenario and one small change to understand the extensibility and your reasoning. There is no single expected architecture.
+
+## Submission
+
+Fork this repository and implement in your fork. Code may live wherever you choose; keep the solution easy to run and inspect.
+
+Extend your README with:
+
+- the selected workflow improvement, rationale, alternatives, assumptions and dependencies;
+- a brief account of the technical design and deliberate simplifications;
+- one reproducible application launch command, dependencies, a human-interface URL, and sample import steps;
+- exact MCP configuration for your tested Claude Code or Codex client, client/version, accessible paths and sample requests;
+- three acceptance scenarios, tests/results, a short recording or transcript with MCP tool calls and source references;
+- the three-step roadmap, actual time and limitations.
+
+No separate HOWTO or DESIGN template is required. A reviewer should be able to run the slice on a clean checkout without guessing missing setup steps.
+
+Use small commits or focused PRs within your fork to make the progression reviewable. Briefly explain scope, trade-offs and verification in PR descriptions or commit notes. Include one example of a decision you reconsidered after investigation or testing, if there was one. We do not require a particular PR count or a design-first PR.
+
+Send the hiring contact your fork URL, the commit SHA to review and links to any relevant PRs or demo. Ensure reviewers have access. Do not open candidate-solution PRs against the source repository. There is no designated submission email in this repository; use the contact through which you received the assignment.
+
+```text
+.
+├── README.md       assignment; extend with your solution and submission evidence
+└── examples/       supplied PDFs; preserve unchanged
+```
