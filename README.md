@@ -71,6 +71,8 @@ Keep this concise. The domain model, extraction format, storage, search approach
 
 ### Selected improvement and verification plan
 
+The [MVP specification](docs/mvp-specification.md) defines import, search, source retrieval and acceptance criteria.
+
 The reader's task is to find a passage and pass it to a colleague who can open the original and check the wording. The brief describes manual lookup, copying and uncertainty about versions. Our hypothesis is that sending the passage together with its document identity, known edition and a link to the physical PDF page will shorten verification. We chose this over reducing administrator preparation time because we can check the citation at the point where a colleague uses it in project notes.
 
 The first slice will take two text-bearing PDFs through admin import, page-level extraction and keyword search. The reader interface and a local MCP client will use the same search and passage retrieval. The administrator will curate metadata and inspect extraction status. A reviewer will be able to check quoted wording against the original PDF. Unknown editions or jurisdictions will be shown as unknown. We would need to confirm with the team who owns metadata quality and who decides applicability during project review.
