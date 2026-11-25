@@ -22,6 +22,11 @@
       input[type=file] { padding: 24px; background: #f7faf7; border-style: dashed; }
       a { color: #176548; } button, .button { background: #176548; border: 0; border-radius: 6px; color: white; padding: 12px 20px; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; }
       .secondary { background: #eaf3ed; color: #176548; } .actions, .row { display: flex; align-items: center; gap: 24px; } .row { justify-content: space-between; }
+      [hidden] { display: none !important; }
+      button:disabled { cursor: wait; opacity: .6; }
+      .suggestions { border-left: 3px solid #b1d6c3; padding-left: 12px; margin-top: 12px; overflow-wrap: anywhere; }
+      .suggestions blockquote { margin: 8px 0; white-space: pre-wrap; }
+      .suggestions button { padding: 5px 10px; margin: 0 8px 8px 0; }
       .hint, .optional { color: #64766c; font-size: 14px; } .optional { font-weight: 400; margin-left: 8px; }
       .notice { padding: 16px 20px; background: #fdf4db; border: 1px solid #e5cf91; border-radius: 6px; margin-bottom: 20px; }
       .error { color: #82352e; background: #fff0ec; border-color: #e9b7ab; }
