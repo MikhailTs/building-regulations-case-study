@@ -24,6 +24,9 @@ def input_field(name: str, label: str, values: dict, required=False, kind="text"
 
 def select_field(name: str, label: str, choices: tuple, values: dict, required=False) -> str:
     options = '<option value="">Choose a type</option>' if required else ""
+    value = values.get(name)
+    if value and value not in choices:
+        options += '<option selected value="' + escape(str(value), quote=True) + '">' + escape(str(value)) + ' (invalid)</option>'
     for choice in choices:
         selected = " selected" if values.get(name) == choice else ""
         options += f'<option value="{choice}"{selected}>{escape(choice.replace("_", " "))}</option>'
@@ -42,7 +45,13 @@ def upload_form(values: dict | None = None, error: str | None = None, csrf_token
     body += '<section class="panel"><h2>Original file</h2>'
     body += '<label for="pdf">PDF file *</label><input id="pdf" name="pdf" type="file" accept="application/pdf,.pdf" required>'
     body += '<p class="hint">One PDF per import. Maximum upload request: 64 MiB, including form fields. No OCR.</p></section>'
-    body += '<section class="panel"><h2>Document details</h2><p class="hint">Use the document itself as your source. Dates are never inferred from the filename.</p><div class="grid">'
+    body += metadata_fields(values)
+    body += '<div class="actions"><button type="submit">Import PDF</button><a href="/">Cancel</a></div><p class="hint">Processing finishes before the document card opens. Fields marked * are required.</p></form>'
+    return page("Import a PDF", body)
+
+
+def metadata_fields(values: dict) -> str:
+    body = '<section class="panel"><h2>Document details</h2><p class="hint">Use the document itself as your source. Dates are never inferred from the filename.</p><div class="grid">'
     for name, label, required, wide in (
         ("title", "Title", True, True),
         ("document_type", "Document type", True, False),
@@ -62,8 +71,22 @@ def upload_form(values: dict | None = None, error: str | None = None, csrf_token
     ):
         field = select_field(name, label, CONTENT_EXTENTS, values) if kind == "select" else input_field(name, label, values, kind=kind)
         body += f'<div class="{"wide" if wide else ""}">{field}</div>'
-    body += '</div></section><div class="actions"><button type="submit">Import PDF</button><a href="/">Cancel</a></div><p class="hint">Processing finishes before the document card opens. Fields marked * are required.</p></form>'
-    return page("Import a PDF", body)
+    return body + '</div></section>'
+
+
+def edit_form(file_id: str, values: dict, csrf_token: str, error: str | None = None) -> str:
+    values = dict(values)
+    if isinstance(values.get("languages"), (list, tuple)):
+        values["languages"] = ",".join(values["languages"])
+    values = {key: value if value is not None else "" for key, value in values.items()}
+    body = '<header><p class="eyebrow">Administrator</p><h1>Edit document metadata</h1><p>Correct the card details. The stored PDF and extracted pages are preserved.</p></header>'
+    if error:
+        body += '<div class="notice error" role="alert">' + escape(error) + '</div>'
+    body += '<form method="post" action="/admin/files/' + quote(file_id, safe='') + '/edit">'
+    body += '<input type="hidden" name="csrf_token" value="' + escape(csrf_token, quote=True) + '">'
+    body += metadata_fields(values)
+    body += '<div class="actions"><button type="submit">Save metadata</button><a href="/admin/files/' + quote(file_id, safe='') + '">Cancel</a></div></form>'
+    return page("Edit document metadata", body)
 
 
 def collection(records: list[dict]) -> str:
@@ -119,8 +142,30 @@ def document_card(record: dict, message: str | None = None) -> str:
     for label, key in technical_labels:
         value = record[key]
         body += '<dt>' + label + '</dt><dd>' + escape(str(value) if value is not None else "Unknown") + '</dd>'
-    body += '</dl></details><div class="actions"><a href="/admin/import">Import another PDF</a><a href="/">All documents</a></div>'
+    body += '</dl></details><div class="actions"><a href="/admin/import">Import another PDF</a><a href="/">All documents</a>'
+    body += f'<a href="/admin/files/{record["file_id"]}/edit">Edit metadata</a>'
+    body += f'<a href="/admin/files/{record["file_id"]}/delete">Delete document</a></div>'
     return page(record["title"], body)
+
+
+def delete_confirmation(file_id: str, record: dict | None, csrf_token: str, error: str | None = None) -> str:
+    body = '<header><p class="eyebrow">Administrator</p><h1>Delete document permanently?</h1></header>'
+    if error:
+        body += '<div class="notice error" role="alert">' + escape(error) + '</div>'
+    if record is not None:
+        body += '<section class="panel"><h2>' + escape(record["title"]) + '</h2>'
+        body += '<p>Edition: ' + escape(record["edition_label"] or "Unknown") + '</p>'
+        body += '<p>PDF: ' + escape(record["original_filename"]) + '</p></section>'
+    else:
+        body += '<p>The document is no longer in the collection. Finish the pending cleanup.</p>'
+    body += '<p>The document, stored PDF and extracted pages will be permanently removed. Old links to its PDF and pages will stop opening. This cannot be undone.</p>'
+    body += '<p>Other documents and the file you originally uploaded are preserved.</p>'
+    body += '<form class="panel" method="post" action="/admin/files/' + escape(file_id, quote=True) + '/delete">'
+    body += '<input type="hidden" name="csrf_token" value="' + escape(csrf_token, quote=True) + '">'
+    body += '<button type="submit" name="confirm" value="delete">Delete document permanently</button></form>'
+    cancel = '/admin/files/' + quote(file_id, safe='') if record is not None else '/'
+    body += '<p><a href="' + cancel + '">Cancel</a></p>'
+    return page("Delete document", body)
 
 
 def search_form(query: str = "", response: dict | None = None, error: str | None = None) -> str:

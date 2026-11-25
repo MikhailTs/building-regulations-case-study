@@ -13,6 +13,7 @@ from .storage import connect
 from .extraction import extract_pdf, utc_now
 from .metadata import ImportMetadata, ImportValidationError
 from .uploads import MAX_UPLOAD_BYTES
+from .deletion import owned_paths
 
 CARD_QUERY = """
 SELECT d.*, f.*, r.* FROM document_files f
@@ -101,21 +102,30 @@ def import_pdf(settings: Settings, filename: str, content: bytes, fields: dict[s
     return ImportOutcome(get_import(settings, file_id))
 
 
-def original_path(settings: Settings, file_id: str) -> Path:
+def original_path(settings: Settings, file_id: str, database=None) -> Path:
     try:
         if str(UUID(file_id)) != file_id:
             raise ValueError
     except ValueError as error:
         raise FileNotFoundError("Unknown original file.") from error
-    with closing(connect(settings)) as database:
-        row = database.execute("SELECT storage_key FROM document_files WHERE file_id = ?", (file_id,)).fetchone()
+    if database is None:
+        with closing(connect(settings)) as connection:
+            return original_path(settings, file_id, connection)
+    row = database.execute("SELECT storage_key FROM document_files WHERE file_id = ?", (file_id,)).fetchone()
     if row is None or row["storage_key"] != file_id + ".pdf":
         raise FileNotFoundError("Unknown original file.")
-    directory = settings.originals_dir.resolve()
-    target = (directory / row["storage_key"]).resolve()
-    if target.parent != directory or not target.is_file():
+    target, _ = owned_paths(settings, file_id)
+    if not target.is_file():
         raise FileNotFoundError("The original PDF is unavailable.")
     return target
+
+
+def open_original(settings: Settings, file_id: str):
+    with closing(connect(settings)) as database, database:
+        # Reserve the writer briefly so registration and open are serialized
+        # with deletion in both rollback-journal and WAL SQLite databases.
+        database.execute("BEGIN IMMEDIATE")
+        return original_path(settings, file_id, database).open("rb")
 
 
 def get_import(settings: Settings, file_id: str) -> dict:
@@ -143,3 +153,24 @@ def list_imports(settings: Settings) -> list[dict]:
     with closing(connect(settings)) as database:
         rows = database.execute(CARD_QUERY + " ORDER BY f.imported_at DESC, f.file_id").fetchall()
     return [dict(row) for row in rows]
+
+
+def update_metadata(settings: Settings, file_id: str, fields: dict[str, str]) -> None:
+    """Update a card in place: spec://mvp/SEARCH#edit-metadata."""
+    with closing(connect(settings)) as database, database:
+        database.execute("BEGIN IMMEDIATE")
+        row = database.execute("SELECT document_id FROM document_files WHERE file_id = ?", (file_id,)).fetchone()
+        if row is None:
+            raise FileNotFoundError("Document unavailable. It may have been deleted.")
+        if any(len(value.encode("utf-8")) > 4096 for value in fields.values()):
+            raise ImportValidationError("A metadata field is too long (maximum 4096 bytes).")
+        metadata = ImportMetadata.from_fields(fields)
+        database.execute(
+            "UPDATE documents SET title=?, document_type=?, languages=?, edition_label=?, jurisdiction=?, updated_at=? WHERE document_id=?",
+            (metadata.title, metadata.document_type, json.dumps(metadata.languages), metadata.edition_label,
+             metadata.jurisdiction, utc_now(), row["document_id"]),
+        )
+        database.execute(
+            "UPDATE document_files SET content_extent=?, source_name=?, source_page_url=?, download_url=? WHERE file_id=?",
+            (metadata.content_extent, metadata.source_name, metadata.source_page_url, metadata.download_url, file_id),
+        )
