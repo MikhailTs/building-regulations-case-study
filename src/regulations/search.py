@@ -4,7 +4,7 @@ import re
 from bisect import bisect_right
 from contextlib import closing
 
-from . import amendments
+from . import amendments, effective_dates
 from .config import Settings
 from .imports import CARD_QUERY
 from .passages import (
@@ -36,9 +36,7 @@ def normalized_text(text: str) -> tuple[str, list[int]]:
     return "".join(characters), offsets
 
 
-def matching_amendments(settings, rows, text, available, normalized, offsets, needle, start):
-    if not rows:
-        return []
+def match_overlap(normalized, offsets, needle, start):
     starts, ends = [], []
     while start != -1:
         starts.append(offsets[start])
@@ -50,11 +48,7 @@ def matching_amendments(settings, rows, text, available, normalized, offsets, ne
         index = bisect_right(ends, left)
         return index < len(starts) and starts[index] < right
 
-    return [
-        amendments.reader_record(settings, row, text, available[row["source_file_id"]])
-        | {"match_overlaps_change": overlaps(row["affected_start"], row["affected_end"])}
-        for row in rows if overlaps(row["target_start"], row["target_end"])
-    ]
+    return overlaps
 
 
 def search(settings: Settings, query: str) -> dict:
@@ -98,9 +92,21 @@ def search(settings: Settings, query: str) -> dict:
             left, right = max(0, first - 100), min(len(text), last + 100)
             snippet = ("…" if left else "") + text[left:right] + ("…" if right < len(text) else "")
             relations = amendments.rows_for_page(database, row["file_id"], row["page_number"])
+            links, dated_ranges = [], []
+            if relations:
+                overlaps = match_overlap(normalized, offsets, needle, start)
+                for relation in relations:
+                    if overlaps(relation["target_start"], relation["target_end"]):
+                        changed = overlaps(relation["affected_start"], relation["affected_end"])
+                        links.append(amendments.reader_record(settings, relation, text, available[relation["source_file_id"]])
+                                     | {"match_overlaps_change": changed})
+                        if changed:
+                            dated_ranges.append(relation)
             results.append(page_identity(settings, row) | {
-                "snippet": snippet,
-                "amendments": matching_amendments(settings, relations, text, available, normalized, offsets, needle, start),
+                "snippet": snippet, "amendments": links,
+                "effective_dates": effective_dates.for_page(
+                    settings, database, row["file_id"], row["page_number"], text, dated_ranges, available, (first, last),
+                ),
             })
     return {"query": query, "results": results, "issues": issues}
 
@@ -121,4 +127,7 @@ def get_passage(settings: Settings, passage_id: str) -> dict:
                 amendments.reader_record(settings, relation, row["text"], available[relation["source_file_id"]])
                 for relation in relations
             ],
+            "effective_dates": effective_dates.for_page(
+                settings, database, file_id, page_number, row["text"], relations, available,
+            ),
         }

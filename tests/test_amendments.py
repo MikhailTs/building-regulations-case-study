@@ -117,8 +117,9 @@ class AmendmentTests(AmendmentFixture, unittest.TestCase):
                 self.assertEqual([(row["relation_id"], row["match_overlaps_change"]) for row in hit["amendments"]], expected)
                 if query in baseline:
                     before = baseline[query]["results"][0]
-                    self.assertEqual({key: value for key, value in hit.items() if key != "amendments"},
-                                     {key: value for key, value in before.items() if key != "amendments"})
+                    annotations = {"amendments", "effective_dates"}
+                    self.assertEqual({key: value for key, value in hit.items() if key not in annotations},
+                                     {key: value for key, value in before.items() if key not in annotations})
         page = self.app.get_passage(target + ":1")
         self.assertEqual([row["relation_id"] for row in page["amendments"]], [first_id, second_id])
         self.assertTrue(all("match_overlaps_change" not in row for row in page["amendments"]))

@@ -5,6 +5,7 @@ from importlib.resources import files
 from string import Template
 from urllib.parse import quote
 
+from . import date_views
 from .metadata import CONTENT_EXTENTS, DOCUMENT_TYPES
 
 
@@ -192,6 +193,7 @@ def amendment_card_links(file_id: str, links: list[dict], amended_cards: list[di
         for link in links:
             relation_id = link["relation_id"]
             path = f"{base}/{relation_id}"
+            dates_path = date_views.base_url(file_id, relation_id)
             source_id = link["source_file_id"]
             edition = link["edition_label"] or "Unknown"
             body += (
@@ -209,7 +211,8 @@ def amendment_card_links(file_id: str, links: list[dict], amended_cards: list[di
                 + '</div></details>'
                 + f'<p><a href="/admin/files/{source_id}#amendments">{escape(link["title"])}</a>'
                   f' · {escape(edition)} · {escape(link["instruction_locator"])}</p>'
-                + f'<div class="actions"><a href="{path}/edit">Edit link</a><a href="{path}/delete">Remove link</a></div></li>'
+                + f'<div class="actions"><a href="{dates_path}">Date confirmations</a><a href="{path}/edit">Edit link</a>'
+                  f'<a href="{path}/delete">Remove link</a></div></li>'
             )
         body += '</ul>'
     else:
@@ -360,6 +363,7 @@ def search_form(query: str = "", response: dict | None = None, error: str | None
             body += '<h2><a href="' + passage_url + '">' + escape(result["title"]) + '</a></h2>'
             body += source_metadata(result)
             body += '<blockquote class="snippet">' + escape(result["snippet"]) + '</blockquote>'
+            body += date_views.reader_dates(result["effective_dates"])
             body += '<div class="actions"><a href="' + passage_url + '">Read full page</a><a href="' + escape(result["original_url"], quote=True) + '" target="_blank" rel="noopener">Open original PDF</a></div>'
             body += known_amendments(result) + '</article>'
     return page("Search results", body)
@@ -410,5 +414,6 @@ def passage_page(record: dict) -> str:
     body += source_metadata(record) + '</header><p><a class="button" href="' + escape(record["original_url"], quote=True) + '" target="_blank" rel="noopener">Open original PDF at this page</a></p>'
     body += '<section class="panel"><h2>Full extracted page text</h2><p class="hint">Compare quotations with the original; PDF layout and extraction can differ.</p>'
     body += '<pre class="passage-text" data-passage-id="' + escape(record["passage_id"], quote=True) + '">' + escape(record["text"]) + '</pre></section>'
+    body += '<div class="panel">' + date_views.reader_dates(record["effective_dates"]) + '</div>'
     body += known_amendments(record) + '<p><a href="/search">Back to search</a></p>'
     return page(record["title"], body)

@@ -17,7 +17,8 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from .application import Application
 from .amendments import FORM_FIELDS as AMENDMENT_FIELDS, AmendmentConflict, AmendmentValidationError
 from .runtime import create_application
-from . import views
+from . import date_views, views
+from .effective_dates import FORM_FIELDS as DATE_FIELDS, DateValidationError
 from .imports import ImportConflict
 from .metadata import ImportValidationError
 from .uploads import FIELD_NAMES, MAX_UPLOAD_BYTES, parse_upload
@@ -28,6 +29,7 @@ logger = logging.getLogger(__name__)
 
 AMENDMENT_EDITOR = re.compile(r"/admin/files/([0-9a-f-]{36})/amendments/(?:(new)|([0-9a-f-]{36})/(edit|delete))")
 AMENDMENT_PAGES = re.compile(r"/admin/files/([0-9a-f-]{36})/amendment-pages(?:/([0-9]{1,19}))?")
+DATE_EDITOR = re.compile(r"/admin/files/([0-9a-f-]{36})/amendments/([0-9a-f-]{36})/dates(?:/([0-9a-f-]{36})/(edit|remove))?")
 
 
 def create_server(
@@ -57,9 +59,12 @@ def create_server(
             if target.path == "/admin/import":
                 self.send_html(200, views.upload_form(csrf_token=csrf_token))
                 return
-            if target.path in ("/assets/import-preview.js", "/assets/amendment-editor.js"):
+            if target.path in ("/assets/import-preview.js", "/assets/amendment-editor.js", "/assets/effective-date-editor.js"):
                 script = files("regulations").joinpath("templates", target.path.rsplit("/", 1)[1]).read_bytes()
                 self.send_content(200, script, "text/javascript; charset=utf-8")
+                return
+            if dates := DATE_EDITOR.fullmatch(target.path):
+                self.show_date_form(*dates.groups())
                 return
             if editor := AMENDMENT_EDITOR.fullmatch(target.path):
                 file_id, new, relation_id, action = editor.groups()
@@ -142,6 +147,9 @@ def create_server(
             if not self.valid_host():
                 return
             path = urlsplit(self.path).path
+            if dates := DATE_EDITOR.fullmatch(path):
+                self.write_date(*dates.groups())
+                return
             if editor := AMENDMENT_EDITOR.fullmatch(path):
                 file_id, new, relation_id, action = editor.groups()
                 self.write_amendment(file_id, relation_id, new or action)
@@ -262,42 +270,48 @@ def create_server(
                 self.send_html(500, views.page("Amendment editor unavailable",
                     '<h1>Could not open the amendment editor. Try again.</h1>'))
 
-        def write_amendment(self, file_id: str, relation_id: str | None, action: str) -> None:
+        def read_admin_fields(self, allowed, label: str, max_bytes: int):
             expected_origin = "http://" + self.headers["Host"].lower()
             if (self.headers.get("Origin") not in (None, expected_origin)
                     or self.headers.get("Sec-Fetch-Site") == "cross-site"):
-                self.send_html(403, views.page("Request rejected", "<h1>Open the amendment form on this server.</h1>"))
-                return
+                self.send_html(403, views.page("Request rejected", f"<h1>Open the {label} form on this server.</h1>"))
+                return None
             lengths = self.headers.get_all("Content-Length", [])
             if (len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit()
                     or len(lengths[0]) > 10 or self.headers.get("Transfer-Encoding") is not None):
                 self.send_html(400, views.page("Invalid request", "<h1>A valid request length is required.</h1>"))
-                return
+                return None
             length = int(lengths[0])
-            if length > 3 * 4096 * 3 + 2048:
-                self.send_html(413, views.page("Invalid request", "<h1>Amendment form is too large.</h1>"))
-                return
+            if length > max_bytes:
+                self.send_html(413, views.page("Invalid request", f"<h1>{label.capitalize()} form is too large.</h1>"))
+                return None
             if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/x-www-form-urlencoded":
-                self.send_html(400, views.page("Invalid request", "<h1>Use the amendment form.</h1>"))
-                return
+                self.send_html(400, views.page("Invalid request", f"<h1>Use the {label} form.</h1>"))
+                return None
+            self.connection.settimeout(30)
+            body = self.rfile.read(length)
+            if len(body) != length:
+                raise ValueError("Interrupted request")
+            encoded = body.decode("ascii")
+            if re.search(r"%(?![0-9a-fA-F]{2})", encoded):
+                raise ValueError("Invalid percent encoding")
+            allowed = allowed | {"csrf_token"}
+            parsed = parse_qs(encoded, keep_blank_values=True, strict_parsing=True, max_num_fields=len(allowed), errors="strict")
+            if set(parsed) - allowed or any(len(value) != 1 for value in parsed.values()):
+                raise ValueError("Unexpected or repeated field")
+            fields = {key: value[0] for key, value in parsed.items()}
+            token = fields.pop("csrf_token", "")
+            if not secrets.compare_digest(token.encode("utf-8"), csrf_token.encode("ascii")):
+                self.send_html(403, views.page("Request rejected", f"<h1>Use the current {label} form.</h1>"))
+                return None
+            return fields
+
+        def write_amendment(self, file_id: str, relation_id: str | None, action: str) -> None:
             fields = {}
             try:
-                self.connection.settimeout(30)
-                body = self.rfile.read(length)
-                if len(body) != length:
-                    raise ValueError("Interrupted request")
-                encoded = body.decode("ascii")
-                if re.search(r"%(?![0-9a-fA-F]{2})", encoded):
-                    raise ValueError("Invalid percent encoding")
-                allowed = ({"confirm"} if action == "delete" else AMENDMENT_FIELDS) | {"csrf_token"}
-                parsed = parse_qs(encoded, keep_blank_values=True, strict_parsing=True,
-                                  max_num_fields=len(allowed), errors="strict")
-                if set(parsed) - allowed or any(len(value) != 1 for value in parsed.values()):
-                    raise ValueError("Unexpected or repeated field")
-                fields = {key: value[0] for key, value in parsed.items()}
-                token = fields.pop("csrf_token", "")
-                if not secrets.compare_digest(token.encode("utf-8"), csrf_token.encode("ascii")):
-                    self.send_html(403, views.page("Request rejected", "<h1>Use the current amendment form.</h1>"))
+                fields = self.read_admin_fields({"confirm"} if action == "delete" else AMENDMENT_FIELDS,
+                                                "amendment", 3 * 4096 * 3 + 2048)
+                if fields is None:
                     return
                 if action == "delete":
                     if fields.get("confirm") != "delete":
@@ -326,6 +340,59 @@ def create_server(
                 self.show_amendment_form(file_id, relation_id, action, status=500,
                                          values=fields if action != "delete" else None,
                                          error="The change could not be saved. Try again.")
+
+        def show_date_form(self, file_id: str, relation_id: str, confirmation_id: str | None, action: str | None,
+                           *, status: int = 200, fields: dict | None = None, error: str | None = None) -> None:
+            try:
+                card = application.get_import(file_id)
+                context = application.date_confirmations(file_id, relation_id)
+                selected = next((item for item in context["confirmations"] if item["confirmation_id"] == confirmation_id), None)
+                if confirmation_id is not None and selected is None:
+                    raise FileNotFoundError("This date confirmation is no longer on the amendment.")
+                if action == "remove":
+                    body = date_views.remove_form(file_id, relation_id, selected, csrf_token, error)
+                else:
+                    picker = views.amendment_page_picker("evidence-INDEX", {}, (("evidence-INDEX", "Mark evidence"),))
+                    body = date_views.editor(
+                        card, context, application.list_imports(), picker, csrf_token, selected, fields, error,
+                    )
+                self.send_html(status, views.page("Effective dates", body))
+            except FileNotFoundError as read_error:
+                self.send_html(404, views.page("Confirmation unavailable", '<h1>Confirmation unavailable</h1><p>'
+                    + escape(str(read_error)) + f'</p><a href="/admin/files/{file_id}#amendments">Back to document</a>'))
+            except (OSError, sqlite3.Error):
+                logger.exception("Could not open date confirmation")
+                self.send_html(500, views.page("Confirmation unavailable", "<h1>Could not open the form. Try again.</h1>"))
+
+        def write_date(self, file_id: str, relation_id: str, confirmation_id: str | None, action: str | None) -> None:
+            fields = {}
+            try:
+                fields = self.read_admin_fields({"confirm"} if action == "remove" else DATE_FIELDS, "date confirmation", 131072)
+                if fields is None:
+                    return
+                if action == "remove":
+                    if fields.get("confirm") != "remove":
+                        self.send_html(403, views.page("Request rejected", "<h1>Confirm removal using the current form.</h1>"))
+                        return
+                    application.withdraw_date_confirmation(file_id, relation_id, confirmation_id)
+                else:
+                    application.save_date_confirmation(file_id, relation_id, fields, confirmation_id)
+                self.send_response(303)
+                self.send_header("Location", date_views.base_url(file_id, relation_id))
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            except DateValidationError as error:
+                self.show_date_form(file_id, relation_id, confirmation_id, action, status=400, fields=fields, error=str(error))
+            except FileNotFoundError as error:
+                self.show_date_form(file_id, relation_id, confirmation_id, action, status=404, error=str(error))
+            except ValueError:
+                self.send_html(400, views.page("Invalid request", "<h1>Invalid date confirmation form.</h1>"))
+            except TimeoutError:
+                self.send_html(408, views.page("Request timed out", "<h1>The request timed out. Try again.</h1>"))
+            except (OSError, sqlite3.Error):
+                logger.exception("Date confirmation could not be saved")
+                self.show_date_form(file_id, relation_id, confirmation_id, action, status=500, fields=fields,
+                                    error="The change could not be saved. Try again.")
 
         def deletion_record(self, file_id: str):
             try:

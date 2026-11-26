@@ -1,62 +1,20 @@
-Updated: 2026-11-26T01:40:46.924Z
+Updated: 2026-11-26T19:32:27Z
 
-# WAL — Даты действия цитируемого положения
+# WAL — Исправление P3 в описании запуска
 
 - WAL-Schema: 1
-- Checkpoint-ID: 896630d2-f71e-44c0-8dc9-cf5b90c6bcef
-- Task: roadmap-effective-dates. Authority: пользователь поручил подготовить спецификацию третьего пункта дорожной карты. Issue / assignment: NONE.
-- Scope: `spec://mvp/EFFECTIVE-DATES#summary` и редакционная ссылка из `spec://mvp/SEARCH#roadmap`. Phase: AWAITING_HUMAN_REVIEW.
-- Checkout: C:/Users/tsare/workspace/building-regulations-case-study, master, единственный worktree, HEAD b5eeba437da0408a42c75bd49fe0f5c15853bc71. Project fingerprint: UNAVAILABLE. Исключая WAL: staged NONE. Unstaged: specs/modules/mvp/SEARCH.md, src/regulations/{application,http,mcp,search,storage,views}.py, src/regulations/templates/index.html, tests/test_runtime.py. Untracked: specs/modules/mvp/{AMENDMENTS,EFFECTIVE-DATES}.md, src/regulations/{amendments,passages}.py, src/regulations/templates/amendment-editor.js, tests/{test_amendment_editor.mjs,test_amendments.py}.
-- Basis (Git blobs): EFFECTIVE-DATES dcd3e52b8998ed1e415676a738e4fdea5ae61ef7. SEARCH 717d59eef2d8c8a357a2f2f59c1c58585ce58686, input c103de8d3b7dad23f60efd1d2f49c2361f4b3771. AMENDMENTS cbe83cc7f8783f6fef3baa3ca4905cf062b7c7e6, METADATA ac96b07db44431fbd2700174fd81808a45689130, README 692e48116068f4f28a1e8010079b1f5e7e19e0ca. Тестовый базис — содержимое рабочего дерева на этом HEAD, включая существующие правки поправок.
-- Constraints: specs/SPEC-PROTOCOL.md, статус DRAFT до решения владельца. Границы дат описываются для исторического фрагмента. Исходная задача касается спецификации.
-- Verified at Updated on this basis: команды ниже. В SEARCH добавлена только ссылка после исходного текста пункта 3. 60 файлов вне задачи совпали по SHA-256. Outstanding: смысловая приёмка черновика. Blockers: NONE. Pending decision: утверждение нового контракта. Temporary code/spec divergence: NONE.
-- Next: владелец рассматривает контракт третьего пункта. Start with: `Get-Content -Raw -Encoding utf8 specs/modules/mvp/EFFECTIVE-DATES.md`. Done when: получено утверждение или замечания по адресам решений.
-
-<details><summary>Команды и результаты проверок на указанном базисе</summary>
-
-```powershell
-# Один worktree, ожидаемый состав дерева, ни одного пути с конфликтом.
-git worktree list --porcelain
-git status --porcelain=v1 --untracked-files=all
-git diff --name-only --diff-filter=U
-# В diff пункт 2 от предыдущей работы и новая ссылка в пункте 3. Хеши в Basis.
-git diff --unified=0 -- specs/modules/mvp/SEARCH.md
-git hash-object specs/modules/mvp/EFFECTIVE-DATES.md specs/modules/mvp/SEARCH.md specs/modules/mvp/AMENDMENTS.md specs/common/METADATA.md README.md
-# Сравнение SHA-256 до/после: 60 файлов совпали.
-git -c core.quotePath=false ls-files --cached --others --exclude-standard | Where-Object { $_ -cnotin @('specs/WAL.md','specs/modules/mvp/SEARCH.md','specs/modules/mvp/EFFECTIVE-DATES.md') } | ForEach-Object { "$((Get-FileHash -LiteralPath $_).Hash)  $_" }
-# exit 0, предупреждения LF/CRLF.
-git diff --check
-git diff --cached --check
-# По одному существующему тесту, оба OK.
-uv run --no-sync python -m unittest discover -s tests -p test_amendments.py -k test_all_matches_overlap_boundaries_and_unmarked_position -q
-uv run --no-sync python -m unittest discover -s tests -p test_search.py -k test_real_baunvo_control_phrases_and_same_page_retrieval -q
-# 61 уникальный якорь, все 166 ссылок разрешаются, пять решений содержат обязательные поля.
-$ErrorActionPreference='Stop'
-$p='specs/modules/mvp/EFFECTIVE-DATES.md'
-$draft=Get-Content -Raw -Encoding utf8 $p
-$road=Get-Content -Raw -Encoding utf8 specs/modules/mvp/SEARCH.md
-if ($draft -cnotmatch '(?m)^- Status: DRAFT\r?$' -or $draft -cnotmatch '(?m)^- Approval authority: владелец проекта\r?$' -or $road -cnotmatch '(?m)^- Status: APPROVED\r?$') { throw 'Status or authority' }
-$edited=[regex]::Matches($road,'(?m)^3\. Рядом с цитатой .*spec://mvp/EFFECTIVE-DATES#summary')
-if ($edited.Count -ne 1) { throw 'Roadmap pointer' }
-$addresses=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-$references=@()
-foreach ($f in Get-ChildItem specs/common,specs/modules -Recurse -Filter '*.md') {
-    $body=Get-Content -Raw -Encoding utf8 $f.FullName
-    foreach ($m in [regex]::Matches($body,'\{#([a-z0-9-]+)\}')) {
-        if (!$addresses.Add("spec://$($f.Directory.Name)/$($f.BaseName)#$($m.Groups[1].Value)")) { throw "Repeated anchor: $m" }
-    }
-    $references += [regex]::Matches($body,'spec://[\w/-]+#[\w-]+').Value
-}
-foreach ($ref in $references) { if (!$addresses.Contains($ref)) { throw $ref } }
-foreach ($part in 'scope','evidence','resolution','presentation','lifecycle') {
-    $s=[regex]::Match($draft,"(?ms)^## [^\n]*\{#$part\}.*?(?=^## )").Value
-    foreach ($field in 'Normative','Rationale','Verification','Alternatives','Reconsider when','Traceability') {
-        if ([regex]::Matches($s,"(?m)^\*\*${field}:\*\* .+").Count -ne 1) { throw "$part/$field" }
-    }
-}
-foreach ($m in [regex]::Matches($draft,'(?:src|tests)/[\w/.]+\.py')) { if (!(Test-Path -LiteralPath $m.Value -PathType Leaf)) { throw $m.Value } }
-if ($draft -match '(?m)[ \t]+\r?$' -or $draft -match 'state=OPEN severity=BLOCKING' -or [regex]::Matches($draft,'(?m)^## .+').Value[-1].Trim() -cne '## Semantic changelog {#changelog}') { throw 'Draft metadata or formatting' }
-"$($addresses.Count) unique anchors; $($references.Count) references resolved; 5 decisions checked"
-```
-
-</details>
+- Checkpoint-ID: a1d113ad-7c83-42fc-865c-fdaa35b17e6a
+- Task: fix-review-p3-startup-documentation. Authority: владелец проекта «Исправь P3 пока что». Issue / assignment / normative spec: NONE; редакционная правка по наблюдаемой реализации.
+- Scope: README.md — создание недостающих таблиц/индексов, добавление position_revision при отсутствии, сохранение строк и SQLite version metadata, отсутствие отдельного механизма версионированных миграций; docs/code-review.md — актуальный статус P3. P2 и реализация вне текущей правки.
+- Phase: AWAITING_HUMAN_REVIEW; ожидается приёмка исправленной формулировки владельцем. Единственный писатель — текущий агент; делегирование отсутствует.
+- Revalidation: предыдущий checkpoint 4f3e3e4b-c7aa-4308-b4a4-0756bf470c78 — STALE из-за уточнения scope текущим запросом; authority нового объёма явная. Checkout/HEAD/worktree и SHA256 architecture.md/code-review.md совпали с прежним checkpoint. Старые результаты тестов не заявляются как новые проверки.
+- Basis: C:/Users/tsare/workspace/building-regulations-case-study; branch master; один worktree; HEAD 4ff71ad3d95373b6ba3011948af323abf3c5c82b; staged NONE; unresolved conflicts NONE.
+- Unstaged outside ACTIVE_WAL: README.md, specs/modules/mvp/SEARCH.md, src/regulations/amendments.py, src/regulations/application.py, src/regulations/deletion.py, src/regulations/http.py, src/regulations/mcp.py, src/regulations/search.py, src/regulations/storage.py, src/regulations/templates/amendment-editor.js, src/regulations/templates/index.html, src/regulations/views.py, tests/test_amendments.py, tests/test_runtime.py.
+- Non-ignored untracked: docs/architecture.md, docs/code-review.md, specs/modules/mvp/EFFECTIVE-DATES.md, src/regulations/date_views.py, src/regulations/effective_dates.py, src/regulations/templates/effective-date-editor.js, tests/test_effective_dates.py.
+- Project fingerprint: UNAVAILABLE (канонический инструмент отсутствует). SHA256 текущих inputs/artifacts: {"README.md": "af7ea56f5a1b239006018a2579501fbbb646d034a68b5c2f05cd32f9e000424b", "docs/code-review.md": "f084699d3e80563d3ff84cceb59fb37a2e37bac106de0e08c71f379060a87517", "src/regulations/storage.py": "1c851516ba167b5972a6180ae596eb3836ae74ad2142cc4c92742da350138fbd"}. SHA256 входного WAL: 62d3f61f03c6b978d356fa33c42c4d7d63b9fd2bcfcd4765ff5ad032e678ea02. Остальные 66 файлов сверены с начальной картой SHA256 и сохранены, в том числе все прежние изменения кода/specs/tests.
+- Constraints: AGENTS.md — сохранять несвязанные изменения, использовать uv/.venv, без commit/push; текущий запрос ограничен P3. Новых зависимостей и изменений поведения нет.
+- Verified at 2026-11-26T19:32:27Z: чтение README.md:34-42 и src/regulations/storage.py:123-130 — формулировка согласована с initialize; `git diff --check -- README.md docs/code-review.md` — exit 0; `git diff -- README.md` — только замена описания запуска. `uv run --no-sync python -` — exit 0: проверены новая формулировка, наличие соответствующего ALTER/PRAGMA в коде, отметка исправления P3 и открытого P2, отсутствие концевых пробелов в двух документах, сохранность 66 файлов, неизменность HEAD/ветки и отсутствие конфликтов/индексированных изменений.
+- Verified boundary: только редакционная синхронизация документации; тесты поведения повторно не запускались, исходники и тесты не менялись. Outstanding: человеческая приёмка формулировки P3. Specs: unchanged. Code: unchanged. P3: исправлено в README, статус отражён в отчёте.
+- Risks & REVIEW: P2 import-extraction-write-lock остаётся OPEN/ADVISORY в docs/code-review.md, At spec://mvp/SEARCH#runtime; не исправлялся в этом объёме.
+- Blockers: NONE. Pending decisions: приёмка формулировки P3 — владелец проекта. Temporary code/spec divergence: NONE.
+- Next: владелец рассматривает исправление P3. First command: `git diff -- README.md`. Done when: получена явная приёмка либо конкретная правка формулировки.
