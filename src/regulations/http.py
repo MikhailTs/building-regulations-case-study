@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .application import Application
+from .amendments import FORM_FIELDS as AMENDMENT_FIELDS, AmendmentConflict, AmendmentValidationError
 from .runtime import create_application
 from . import views
 from .imports import ImportConflict
@@ -24,6 +25,9 @@ from .search import InvalidQuery, OriginalUnavailable, PassageNotFound
 from .suggestions import preview_pdf
 
 logger = logging.getLogger(__name__)
+
+AMENDMENT_EDITOR = re.compile(r"/admin/files/([0-9a-f-]{36})/amendments/(?:(new)|([0-9a-f-]{36})/(edit|delete))")
+AMENDMENT_PAGES = re.compile(r"/admin/files/([0-9a-f-]{36})/amendment-pages(?:/([0-9]{1,19}))?")
 
 
 def create_server(
@@ -53,9 +57,16 @@ def create_server(
             if target.path == "/admin/import":
                 self.send_html(200, views.upload_form(csrf_token=csrf_token))
                 return
-            if target.path == "/assets/import-preview.js":
-                script = files("regulations").joinpath("templates/import-preview.js").read_bytes()
+            if target.path in ("/assets/import-preview.js", "/assets/amendment-editor.js"):
+                script = files("regulations").joinpath("templates", target.path.rsplit("/", 1)[1]).read_bytes()
                 self.send_content(200, script, "text/javascript; charset=utf-8")
+                return
+            if editor := AMENDMENT_EDITOR.fullmatch(target.path):
+                file_id, new, relation_id, action = editor.groups()
+                self.show_amendment_form(file_id, relation_id, new or action)
+                return
+            if pages := AMENDMENT_PAGES.fullmatch(target.path):
+                self.amendment_page_data(*pages.groups())
                 return
             if target.path.startswith("/admin/files/") and target.path.endswith("/edit"):
                 file_id = unquote(target.path[len("/admin/files/"):-len("/edit")])
@@ -70,7 +81,9 @@ def create_server(
             if target.path.startswith("/admin/files/") and target.path.endswith("/delete"):
                 file_id = unquote(target.path[len("/admin/files/"):-len("/delete")])
                 try:
-                    self.send_html(200, views.delete_confirmation(file_id, self.deletion_record(file_id), csrf_token))
+                    record = self.deletion_record(file_id)
+                    count = application.count_amendments(file_id) if record is not None else 0
+                    self.send_html(200, views.delete_confirmation(file_id, record, csrf_token, link_count=count))
                 except FileNotFoundError as error:
                     self.send_html(404, views.page("Not found", escape(str(error))))
                 except (OSError, sqlite3.Error):
@@ -80,7 +93,7 @@ def create_server(
             if target.path.startswith("/admin/files/"):
                 try:
                     record = application.get_import(unquote(target.path[len("/admin/files/"):]))
-                    self.send_html(200, views.document_card(record))
+                    self.send_document_card(200, record)
                 except FileNotFoundError as error:
                     self.send_html(404, views.page("Not found", escape(str(error))))
                 return
@@ -129,6 +142,10 @@ def create_server(
             if not self.valid_host():
                 return
             path = urlsplit(self.path).path
+            if editor := AMENDMENT_EDITOR.fullmatch(path):
+                file_id, new, relation_id, action = editor.groups()
+                self.write_amendment(file_id, relation_id, new or action)
+                return
             if path.startswith("/admin/files/") and path.endswith("/edit"):
                 self.edit_metadata(unquote(path[len("/admin/files/"):-len("/edit")]))
                 return
@@ -186,16 +203,16 @@ def create_server(
                 outcome = application.import_pdf(upload.filename, upload.content, fields)
                 record = outcome.record
                 if record["extraction_status"] == "failed":
-                    self.send_html(422, views.document_card(record, "The PDF was saved, but extraction failed."))
+                    self.send_document_card(422, record, "The PDF was saved, but extraction failed.")
                 elif outcome.duplicate:
-                    self.send_html(200, views.document_card(record, "Already imported. The existing record has been preserved."))
+                    self.send_document_card(200, record, "Already imported. The existing record has been preserved.")
                 else:
                     self.send_response(303)
                     self.send_header("Location", "/admin/files/" + record["file_id"])
                     self.send_header("Content-Length", "0")
                     self.end_headers()
             except ImportConflict as error:
-                self.send_html(409, views.document_card(error.record, str(error)))
+                self.send_document_card(409, error.record, str(error))
             except ImportValidationError as error:
                 upload_error(400, str(error))
             except TimeoutError:
@@ -203,6 +220,112 @@ def create_server(
             except (OSError, sqlite3.Error):
                 logger.exception("PDF import could not be saved")
                 upload_error(500, "Import could not be saved. Check server diagnostics and try again.")
+
+        def send_document_card(self, status: int, record: dict, message: str | None = None) -> None:
+            links = application.list_amendments(record["file_id"])
+            amended_cards = application.list_amended_cards(record["file_id"])
+            self.send_html(status, views.document_card(record, message, links=links, amended_cards=amended_cards))
+
+        def amendment_page_data(self, file_id: str, number: str | None) -> None:
+            try:
+                result = ({"pages": application.amendment_pages(file_id)} if number is None
+                          else application.amendment_page(file_id, number))
+                self.send_json(200, result)
+            except OriginalUnavailable as error:
+                self.send_json(410, {"message": str(error)})
+            except PassageNotFound as error:
+                self.send_json(404, {"message": str(error)})
+            except (OSError, sqlite3.Error):
+                logger.exception("Could not load amendment page")
+                self.send_json(500, {"message": "Could not load the page. Try again."})
+
+        def show_amendment_form(self, file_id: str, relation_id: str | None, action: str,
+                                *, status: int = 200, values: dict | None = None,
+                                error: str | None = None, conflict_id: str | None = None) -> None:
+            try:
+                card = application.get_import(file_id)
+                if values is None:
+                    values = application.get_amendment(file_id, relation_id) if relation_id else {}
+                if action == "delete":
+                    body = views.remove_amendment_form(file_id, relation_id, values, csrf_token, error)
+                else:
+                    body = views.amendment_form(
+                        card, application.list_imports(), values, csrf_token, relation_id, error, conflict_id
+                    )
+                self.send_html(status, body)
+            except FileNotFoundError as read_error:
+                back = f"/admin/files/{file_id}#amendments"
+                self.send_html(404, views.page("Amendment editor unavailable",
+                    f'<h1>Amendment editor unavailable</h1><p>{escape(str(read_error))}</p><a href="{back}">Back to document</a>'))
+            except (OSError, sqlite3.Error):
+                logger.exception("Could not open amendment editor")
+                self.send_html(500, views.page("Amendment editor unavailable",
+                    '<h1>Could not open the amendment editor. Try again.</h1>'))
+
+        def write_amendment(self, file_id: str, relation_id: str | None, action: str) -> None:
+            expected_origin = "http://" + self.headers["Host"].lower()
+            if (self.headers.get("Origin") not in (None, expected_origin)
+                    or self.headers.get("Sec-Fetch-Site") == "cross-site"):
+                self.send_html(403, views.page("Request rejected", "<h1>Open the amendment form on this server.</h1>"))
+                return
+            lengths = self.headers.get_all("Content-Length", [])
+            if (len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit()
+                    or len(lengths[0]) > 10 or self.headers.get("Transfer-Encoding") is not None):
+                self.send_html(400, views.page("Invalid request", "<h1>A valid request length is required.</h1>"))
+                return
+            length = int(lengths[0])
+            if length > 3 * 4096 * 3 + 2048:
+                self.send_html(413, views.page("Invalid request", "<h1>Amendment form is too large.</h1>"))
+                return
+            if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/x-www-form-urlencoded":
+                self.send_html(400, views.page("Invalid request", "<h1>Use the amendment form.</h1>"))
+                return
+            fields = {}
+            try:
+                self.connection.settimeout(30)
+                body = self.rfile.read(length)
+                if len(body) != length:
+                    raise ValueError("Interrupted request")
+                encoded = body.decode("ascii")
+                if re.search(r"%(?![0-9a-fA-F]{2})", encoded):
+                    raise ValueError("Invalid percent encoding")
+                allowed = ({"confirm"} if action == "delete" else AMENDMENT_FIELDS) | {"csrf_token"}
+                parsed = parse_qs(encoded, keep_blank_values=True, strict_parsing=True,
+                                  max_num_fields=len(allowed), errors="strict")
+                if set(parsed) - allowed or any(len(value) != 1 for value in parsed.values()):
+                    raise ValueError("Unexpected or repeated field")
+                fields = {key: value[0] for key, value in parsed.items()}
+                token = fields.pop("csrf_token", "")
+                if not secrets.compare_digest(token.encode("utf-8"), csrf_token.encode("ascii")):
+                    self.send_html(403, views.page("Request rejected", "<h1>Use the current amendment form.</h1>"))
+                    return
+                if action == "delete":
+                    if fields.get("confirm") != "delete":
+                        self.send_html(403, views.page("Request rejected", "<h1>Confirm removal using the current form.</h1>"))
+                        return
+                    application.delete_amendment(file_id, relation_id)
+                else:
+                    application.save_amendment(file_id, fields, relation_id)
+                self.send_response(303)
+                self.send_header("Location", f"/admin/files/{file_id}#amendments")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            except AmendmentConflict as error:
+                self.show_amendment_form(file_id, relation_id, action, status=409,
+                                         values=fields, error=str(error), conflict_id=error.relation_id)
+            except AmendmentValidationError as error:
+                self.show_amendment_form(file_id, relation_id, action, status=400, values=fields, error=str(error))
+            except FileNotFoundError as error:
+                self.show_amendment_form(file_id, relation_id, action, status=404, error=str(error))
+            except ValueError:
+                self.send_html(400, views.page("Invalid request", "<h1>Invalid amendment form.</h1>"))
+            except TimeoutError:
+                self.send_html(408, views.page("Request timed out", "<h1>The request timed out. Try again.</h1>"))
+            except (OSError, sqlite3.Error):
+                logger.exception("Amendment change could not be saved")
+                self.show_amendment_form(file_id, relation_id, action, status=500,
+                                         values=fields if action != "delete" else None,
+                                         error="The change could not be saved. Try again.")
 
         def deletion_record(self, file_id: str):
             try:

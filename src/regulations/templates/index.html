@@ -17,8 +17,8 @@
       .panel { background: white; border: 1px solid #dce3dc; border-radius: 12px; padding: 28px; margin: 20px 0; }
       .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 24px; } .wide { grid-column: 1 / -1; }
       label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
-      input, select { width: 100%; border: 1px solid #b8c7be; border-radius: 6px; padding: 11px 12px; font: inherit; background: white; color: inherit; }
-      input:focus, select:focus, button:focus, a:focus { outline: 3px solid #b1d6c3; outline-offset: 2px; }
+      input, select, textarea { width: 100%; border: 1px solid #b8c7be; border-radius: 6px; padding: 11px 12px; font: inherit; background: white; color: inherit; }
+      input:focus, select:focus, textarea:focus, button:focus, a:focus { outline: 3px solid #b1d6c3; outline-offset: 2px; }
       input[type=file] { padding: 24px; background: #f7faf7; border-style: dashed; }
       a { color: #176548; } button, .button { background: #176548; border: 0; border-radius: 6px; color: white; padding: 12px 20px; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; }
       .secondary { background: #eaf3ed; color: #176548; } .actions, .row { display: flex; align-items: center; gap: 24px; } .row { justify-content: space-between; }
@@ -36,6 +36,16 @@
       .empty { padding: 48px; text-align: center; }
       .snippet, .passage-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
       .snippet { margin: 20px 0; padding-left: 18px; border-left: 3px solid #b1d6c3; }
+      .amendment-list, #amendment-form label { margin-top: 16px; }
+      .amendment-detail summary { cursor: pointer; }
+      .amendment-detail > div { margin: 12px 0; padding: 4px 16px; border-left: 1px solid #dce3dc; scroll-margin-top: 16px; }
+      .amendment-detail .snippet { margin: 6px 0 12px; }
+      #amendment-form fieldset { min-width: 0; }
+      #amendment-form legend { padding: 0 8px; font-weight: 700; }
+      .known-amendments { margin-top: 24px; border-top: 1px solid #dce3dc; padding: 18px 0; }
+      .known-amendments article + article { margin-top: 24px; border-top: 1px solid #dce3dc; }
+      .amendment-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+      .known-amendments .actions { flex-wrap: wrap; }
       @media (max-width: 650px) { .grid, dl { grid-template-columns: 1fr; } .wide { grid-column: auto; } .panel { padding: 20px; } main { margin-top: 24px; } h1 { font-size: 28px; } .row { align-items: start; flex-direction: column; } nav span { display: none; } }
     </style>
   </head>
