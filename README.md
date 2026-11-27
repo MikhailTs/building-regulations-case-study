@@ -69,6 +69,27 @@ Before implementation, add a short section to your fork's README. It should expl
 
 Keep this concise. The domain model, extraction format, storage, search approach and implementation priorities are yours to choose. We do not expect a comprehensive architecture for every possible future capability.
 
+### Selected improvement and verification plan
+
+The reader's task is to find a passage and pass it to a colleague who can open the original and check the wording. The brief describes manual lookup, copying and uncertainty about versions. Our hypothesis is that sending the passage together with its document identity, known edition and a link to the physical PDF page will shorten verification. We chose this over reducing administrator preparation time because we can check the citation at the point where a colleague uses it in project notes.
+
+The first slice will take two text-bearing PDFs through admin import, page-level extraction and keyword search. The reader interface and a local MCP client will use the same search and passage retrieval. The administrator will curate metadata and inspect extraction status. A reviewer will be able to check quoted wording against the original PDF. Unknown editions or jurisdictions will be shown as unknown. We would need to confirm with the team who owns metadata quality and who decides applicability during project review.
+
+#### Control passages for § 25c BauNVO
+
+Import these two PDFs. Both selected pages have extractable text. The quotations below were checked against the rendered originals before indexing. Physical PDF pages are counted from 1. Quoted fragments omit layout line breaks.
+
+- [BauNVO, republication of 23 January 1990](examples/baunvo-1990/2026-10-29_bgbl-offenegesetze_baunvo-neufassung-1990-bgbl-i-s-132-141.pdf#page=10). Physical page 10, printed page 141, right column under § 25c. Paragraph (1) contains “in der bis zum 26. Januar 1990 geltenden Fassung”. Paragraph (2) contains “die zulässige Geschoßfläche” and ends with “wenn öffentliche Belange nicht entgegenstehen.”
+- [Investitionserleichterungs- und Wohnbaulandgesetz of 22 April 1993](examples/baunvo-1990/2026-10-29_bgbl-offenegesetze_investitionserleichterungs-und-wohnbaulandgesetz-1993-art-3-bgbl-i-s-466-479-488.pdf#page=2). Physical page 2, printed page 479, bottom right. Artikel 3 identifies § 25c and gives two instructions. “Die Absätze 2 und 3 werden aufgehoben.” “Die Absatzbezeichnung „(1)“ wird gestrichen.”
+
+| Planned scenario | Query and expected observation |
+|---|---|
+| Human lookup outside the deletion | Search for `26. Januar 1990 geltenden Fassung`. Open the 1990 result and locate the phrase in § 25c (1) on printed page 141. Artikel 3 targets the paragraph label and leaves this wording outside the edit. |
+| Agent lookup through MCP | Ask “Which paragraphs of § 25c does Artikel 3 repeal, and what phrase about floor area appears in the 1990 paragraph (2)?” Retrieve both sources. The answer should cite “die zulässige Geschoßfläche” on page 141 and the instruction repealing paragraphs 2 and 3 on page 479. |
+| Quote across the deletion boundary | Ask “Quote the end of § 25c (1) and the start of (2) together as they appear in the 1993 act.” The 1990 page shows “bleibt unberührt.” followed by “(2) Wird in Gebieten mit Bebauungsplänen”. Artikel 3 supplies only the editing instructions. The agent should explain why the requested quotation is unavailable in that act and link both pages. |
+
+We will record whether each expected reference opens the correct page and supports the quoted passage. Time savings are unmeasured. A future comparison could give readers unfamiliar questions of comparable difficulty, alternate between a folder of PDFs with a viewer and the service, and time each lookup until a colleague verifies the citation. After exercising the slice, we will use observed difficulties to prioritise the three roadmap steps.
+
 ## Build one working slice
 
 The prototype should demonstrate a useful path from an original document to a source-backed result. The common minimum is:
