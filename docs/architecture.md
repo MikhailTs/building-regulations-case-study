@@ -2,15 +2,15 @@
 
 The system stores original PDFs, extracts text by physical page and helps readers find a quotation and link to its source. The local Python application uses server-rendered HTML, SQLite and a separate MCP process. Both read interfaces use the shared `Application.search` and `Application.get_passage` operations.
 
-The description reflects the working tree as of November 26, 2026, including uncommitted changes to effective dates of provisions; the base HEAD is `4ff71ad3d95373b6ba3011948af323abf3c5c82b`. This is a derivative implementation documentation. Normative solutions remain in `specs/`; the results of the review are given in [code-review.md](code-review.md).
+This implementation guide was updated on November 27, 2026 against the original revision `13ebfe2c6bd9db7c1c87e7ffc1beb40ed31883d3`, including search across a single confirmed replacement. The normative decisions are in `specs/`. The [November 26 code review](code-review.md) describes the version reviewed on that date.
 
 ## Purpose and scope
 
-The administrator imports a PDF, corrects the metadata, marks the links between the source position and the correction instruction, confirms the expiration date of the highlighted fragment and deletes the documents. The reader searches for the literal phrase, receives the extracted page and opens the corresponding physical page PDF. The MCP client has two reading tools: `search(query)` and `get_passage(passage_id)`.
+The administrator imports PDFs, edits metadata, annotates links between original provisions and amendment instructions, confirms effective dates for selected passages and deletes documents. For an existing link, the administrator can also select the replacement wording in the instruction, preview the result and explicitly confirm it for search. The reader searches for a literal phrase across original pages and confirmed reconstructions, retrieves the extracted page and opens the corresponding physical PDF page. MCP offers two read-only tools, `search(query)` and `get_passage(passage_id)`.
 
-OCR, semantic search, automatic amendment consolidation, and legal applicability determinations are absent; confirmed dates refer to a particular historical fragment and do not, by themselves, establish the current status of a document.
+OCR, semantic search, automatic consolidation of correction chains, and legal applicability definitions are absent. Each validated replacement is applied separately to the original position. Confirmed dates refer to a particular historical fragment and do not, by themselves, establish the current status of the document.
 
-Bases: `spec://mvp/SEARCH#scope`, `spec://mvp/SEARCH#runtime`, `spec://mvp/AMENDMENTS#link`, `spec://mvp/EFFECTIVE-DATES#scope`.
+Bases: `spec://mvp/SEARCH#scope`, `spec://mvp/SEARCH#runtime`, `spec://mvp/AMENDMENTS#link`, `spec://mvp/AMENDMENTS#confirmed-replacement`, `spec://mvp/EFFECTIVE-DATES#scope`.
 
 ## Components
 
@@ -40,6 +40,7 @@ flowchart TB
         search["search.py and passages.py Search and Pages"]
         amendments["amendments.py – Links and Ranges"]
         dates["effective_dates.py - Date Confirmation"]
+        replacements["replacements.py - Confirmed replacements"]
         deletion["deletion.py – Removal and Recovery"]
         extraction["extraction.py and pypdf - text extraction"]
         suggestions["suggestions.py - Tips to Import"]
@@ -49,9 +50,12 @@ flowchart TB
         imports --> deletion
         search --> amendments
         search --> dates
+        search --> replacements
         search --> storage
         amendments --> storage
         dates --> storage
+        replacements --> amendments
+        replacements --> storage
         deletion --> storage
         suggestions --> extraction
     end
@@ -66,6 +70,7 @@ flowchart TB
     app_http --> search
     app_http --> amendments
     app_http --> dates
+    app_http --> replacements
     app_http --> deletion
     app_mcp --> search
     http --> suggestions
@@ -76,7 +81,7 @@ flowchart TB
     deletion --> markers
 ```
 
-The diagram shows the main script dependencies. `passages.py` is also used by correction markup and date confirmations to verify pages and generate identifiers and links.
+The diagram shows the main script dependencies. `passages.py` is also used by correction markup, date confirmations and substitutions to check pages and generate identifiers and links.
 
 | Component | Liability |
 | --- | --- |
@@ -86,14 +91,15 @@ The diagram shows the main script dependencies. `passages.py` is also used by co
 | `views.py`, `date_views.py`, `templates/` | HTML with data shielding, CSS and JavaScript for hints and text highlighting. |
 | `imports.py`, `metadata.py`, `extraction.py` | Metadata verification, SHA-256 deduplication, saving bytes and extraction results. |
 | `suggestions.py` | Local heuristics for title, language and editorial with excerpts; preview saves nothing. |
-| `search.py`, `passages.py` | Literally search, the identity of the page, check the availability of the original and enrich the response with corrections and dates. |
+| `search.py`, `passages.py` | Literally search the pages and confirmed reconstructions, the identity of the page, checking the availability of the original and enriching the original results with corrections and dates. |
 | `amendments.py`, `effective_dates.py` | Range marking, communication with instructions, confirmation of dates, state of discrepancies and reconciliation. |
+| `replacements.py` | Selection of new words, preliminary result, explicit confirmation, verification of the version and images of the text, issuance of searchable replacements. |
 | `storage.py`, `deletion.py` | SQLite schema, foreign keys, permanent deletion and repeated file cleansing. |
 | `mcp.py` | Two reading tools, structured answers, and instructions to the client to reconcile sources. |
 
 ## Physical data model
 
-There are seven tables implemented in SQLite. `document_family_id` is stored as a value in `documents`; there is no separate table of families. Current import creates one document record, one PDF and one extract run. `languages` is stored as a JSON string. `spec://common/METADATA#summary` vocabulary is wider than this implemented subset.
+SQLite implements eight tables. `document_family_id` is a field in `documents`, with no separate family table. An import currently creates one document record, one PDF and one extraction run. `languages` is stored as a JSON string. This implementation covers a subset of the dictionary at `spec://common/METADATA#summary`.
 
 ```mermaid
 erDiagram
@@ -105,6 +111,7 @@ erDiagram
     file_pages ||--o{ document_relations : source_page
     file_pages ||--o{ document_relations : target_page
     document_relations ||--o{ effective_date_confirmations : has
+    document_relations ||--o| replacement_selections : selects
     effective_date_confirmations ||--|{ effective_date_sources : supported_by
     file_pages ||--o{ effective_date_sources : supplies
 
@@ -150,6 +157,16 @@ erDiagram
         INTEGER instruction_end
         INTEGER position_revision
     }
+    replacement_selections {
+        TEXT relation_id PK,FK
+        TEXT selection_id
+        INTEGER position_revision
+        INTEGER replacement_start
+        INTEGER replacement_end
+        TEXT original_position
+        TEXT original_instruction
+        INTEGER confirmed
+    }
     effective_date_confirmations {
         TEXT confirmation_id PK
         TEXT relation_id FK
@@ -169,6 +186,8 @@ erDiagram
 ```
 
 The ER diagram lists the key fields. References to pages use the composite key `(file_id, page_number)`. Application operations enforce at least one item of evidence per date confirmation and one PDF per document record. SQL constraints alone do not enforce both requirements.
+
+`replacement_selections` stores no more than one current choice per link: the boundaries of new words on the instruction page, the markup version, source position shots and instructions, selection ID and confirmation feature. The collected search text is computed when read; PDF and `file_pages.text` are not rewritten.
 
 `passage_id` is derived as `<file_id>:<page_number>`. Selections are stored as ranges `[start, end)` in the original Python string, with an inclusive start and exclusive end. JavaScript converts UTF-16 indices and normalized textarea line breaks into these offsets. Repeated phrases can therefore be distinguished by position without searching for the selected wording.
 
@@ -190,8 +209,10 @@ sequenceDiagram
     participant Adapter as HTTP or MCP
     participant App as Application
     participant Search as search.py
+    participant Replacements as replacements.py
     participant DB as SQLite
     participant Files as originals
+    participant HTTP as HTTP PDF server
 
     Client->>Adapter: search(query)
     Adapter->>App: search(query)
@@ -201,18 +222,25 @@ sequenceDiagram
     Search->>DB: Reading the extracted pages
     Note over Search: casefold, space normalization and substring search
     Search->>DB: Relationship of amendments and bases of dates
-    Search-->>Adapter: results and issues
+    Search->>Replacements: Confirmed versions with available originals
+    Replacements->>DB: Elections, communications, versions and pictures of text
+    Replacements-->>Search: Reference position and one replacement
+    Note over Search: Search in Reconstruction with the Crossing of New Words
+    Search-->>Adapter: results, replacement_results and issues
     Adapter-->>Client: HTML or a structured MCP response
-    Client->>Adapter: Open original_url over HTTP
-    Adapter->>Files: Open a registered PDF
-    Files-->>Client: Original bytes, physical page in URL
+    Client->>HTTP: Open the original_url source
+    HTTP->>Files: Open a registered PDF
+    Files-->>HTTP: Source bytes
+    HTTP-->>Client: PDF with a physical page in the URL
 ```
 
-Search traverses pages in Python, without FTS, vector index, and pagination. Case is folded through `casefold`, space sequences normalize; normalized characters are stored in the original offsets; returns one result per page, excerpt is built around the first entry; All entries, including overlapping, are taken into account to select relationships.
+Search scans pages and eligible confirmed reconstructions in Python. It uses neither full-text search, a vector index nor pagination. It folds case with `casefold`, normalizes runs of whitespace and maps normalized characters back to their original offsets. Original search returns one result per page and builds the excerpt around the first occurrence. It considers every occurrence, including overlapping ones, when selecting amendment links.
 
 Document records, pages and annotations are read from one SQLite snapshot. The service checks whether original files are accessible separately. Documents with missing originals are omitted from matches and reported in `issues`. Partial or failed extraction also appears as a coverage issue, including when there are no matches.
 
-`get_passage` returns the full saved page text, metadata, corrections and date areas. The missing page and the inaccessible original give different errors. `original_url` is `http://127.0.0.1:<port>/files/<file_id>#page=N`: HTTP gives the entire PDF, and the PDF viewer makes the transition to the page.
+The `search` response includes `query`, the original `results`, the derived `replacement_results` and coverage `issues`. Original results keep their membership and order. A reconstruction appears separately only when a match overlaps replacement wording. A match confined to unchanged context produces no separate result. Each link contributes at most one reconstruction result, centered on the first eligible occurrence. A query can return empty `results` and populated `replacement_results`.
+
+`get_passage` returns the full text of the source page, metadata, corrections and date areas. The derivative does not receive its own `passage_id`: both source pages are requested to be reconciled. The missing page and the inaccessible original give different errors. `original_url` is `http://127.0.0.1:<port>/files/<file_id>#page=N`: HTTP gives the PDF as a whole, and the PDF viewer makes the transition to the page.
 
 ## Amendments and effective dates
 
@@ -224,9 +252,23 @@ Dates are combined only for exactly the same variable range. Each boundary recei
 
 Changing a page or annotation boundaries increments `position_revision` and marks previous confirmations as `needs_review`. The form token depends on the link identifier and this version, so an A → B → A change does not make an old form valid again. Editing a description or record title leaves the position revision unchanged.
 
+## Confirmed replacement and text provenance
+
+In the communication card, the `/admin/files/<file_id>/amendments/<relation_id>/replacement` route shows the initial position and the marked instructions. The administrator highlights the exact new words inside the instruction. POST on the same route saves a new or modified selection from `confirmed = 0` and shows the preliminary result: source text to the variable range, new words from the instruction, and source text after the range. A separate POST on `/replacement/confirm` with `selection_id` includes this selection in the search. Both entries pass general HTTP checks of administrative forms and `BEGIN IMMEDIATE` transactions.
+
+`save_selection` checks the link version, boundary and non-empty text, the availability of both PDFs and the presence of extracted text from both pages. Repeating the same current choice saves its identifier and confirmation state. The changed choice receives the new `selection_id` and requires new confirmation; the old confirmation token does not fit even after returning to the old words.
+
+Confirmation and retrieval check `position_revision`, the selection boundaries and the stored text snapshots, `original_position` and `original_instruction`. An annotation change or text mismatch removes the prior reconstruction from search. A new revision requires saving and confirming the selection again. If either PDF is temporarily unavailable, the derived result is excluded. It returns once the files are available again if the revision and snapshots still match. The service reads current metadata for both sources.
+
+Each `replacement_results` element has `kind = confirmed_replacement`, `relation_id`, `target_locator`, `original` and `instruction` page identification, `snippet` and `segments`. The segment has `source` (`original` or `instruction`), the text and offsets of `start_offset`/`end_offset` on the corresponding source page. This allows you to separately check the saved context and the substituted words. The jurisdiction of the amendment is taken from `instruction.jurisdiction`; the original edition is from `original.edition_label`.
+
+HTML tags the result as `Reconstructed match`, highlights the words of the instruction, and shows both pages and PDF. MCP uses the same search answer; its instructions require both pages to be retrieved through `get_passage`, to quote them separately, and to call the composite formulation reconstructed.
+
+The control example in the README links the original MVV TB provision on physical page 31 to the VwV TB Sachsen instruction on page 2. After confirmation, searching for `Mauerwerk, wobei für das Kriterium` finds a reconstruction with two sources because the phrase spans the unchanged context and the new words. Each replacement is built independently from the original provision. Replacements are never chained in this release. See `spec://mvp/AMENDMENTS#confirmed-replacement`.
+
 ## Deletion and cleanup recovery
 
-Deletion creates a `.deletions/<file_id>` token on the disk, then deletes the card data in the transaction. Links to pages and confirmations use cascades; confirmations referring to the individual base card being deleted are deleted explicitly. After fixation, the PDF and the token are deleted.
+Deletion creates a `.deletions/<file_id>` token on the disk, then deletes the card data in the transaction. Links to pages, date confirmations and substitution choices use cascades; date confirmations referring to the individual base card being deleted are deleted explicitly. Deletion of the link or any of its two cards also deletes its `replacement_selections`. After fixing, the PDF and the token are deleted.
 
 If cleanup does not finish, retrying deletion or running `recover_deletions` at startup completes it. If SQL rolled back and the document record survives, recovery removes the marker and keeps the PDF. Re-importing identical bytes creates new identifiers and leaves old links invalid. Opening an original briefly reserves SQLite write access to coordinate with deletion.
 
@@ -251,7 +293,7 @@ SQLite allows one entry at a time; connections use a 30 second wait timeout. Com
 
 ## Verification and normative sources
 
-Python tests cover import, preservation of originals, deletion and its failures, metadata, literal search, markup, dates, HTTP and real MCP through stdio. Node tests check the race of clues and conversion of text highlights; there is no separate automated set of interactions of the entire date editor. Automatic checks do not replace visual reconciliation of PDF citations and human acceptance.
+Python tests cover import, preservation of originals, deletion and its failures, metadata, literal search, markup, dates, HTTP and real MCP via stdio. `tests/test_replacements.py` further checks selection, preliminary result, explicit confirmation, outdated tokens, source availability, substitution independence and cascading deletion. Its Sachsen control scenario compares source and derivative output through HTTP/MCP, extracted pages, segments and bytes of both PDF. Node tests check the race of clues and the transformation of text highlights; there is no separate automated set of interactions of the entire date editor. Automatic checks do not replace the visual reconciliation of a quote from a PDF and human acceptance.
 
 | The Domain | Canonical address |
 | --- | --- |
@@ -260,4 +302,5 @@ Python tests cover import, preservation of originals, deletion and its failures,
 | Search, pages, coverage, MCP | `spec://mvp/SEARCH#search`, `spec://mvp/SEARCH#passage`, `spec://mvp/SEARCH#coverage`, `spec://mvp/SEARCH#agent` |
 | Metadata | `spec://common/METADATA#summary` |
 | Linkages and scope of amendments | `spec://mvp/AMENDMENTS#link`, `spec://mvp/AMENDMENTS#matching`, `spec://mvp/AMENDMENTS#lifecycle` |
+| Search for one confirmed replacement | `spec://mvp/AMENDMENTS#confirmed-replacement` |
 | Confirmed dates | `spec://mvp/EFFECTIVE-DATES#scope`, `spec://mvp/EFFECTIVE-DATES#evidence`, `spec://mvp/EFFECTIVE-DATES#resolution`, `spec://mvp/EFFECTIVE-DATES#lifecycle` |
