@@ -21,6 +21,7 @@ from . import date_views, views
 from .effective_dates import FORM_FIELDS as DATE_FIELDS, DateValidationError
 from .imports import ImportConflict
 from .metadata import ImportValidationError
+from .replacements import CONFIRMATION_FIELDS, SELECTION_FIELDS, ReplacementConflict
 from .uploads import FIELD_NAMES, MAX_UPLOAD_BYTES, parse_upload
 from .search import InvalidQuery, OriginalUnavailable, PassageNotFound
 from .suggestions import preview_pdf
@@ -30,6 +31,7 @@ logger = logging.getLogger(__name__)
 AMENDMENT_EDITOR = re.compile(r"/admin/files/([0-9a-f-]{36})/amendments/(?:(new)|([0-9a-f-]{36})/(edit|delete))")
 AMENDMENT_PAGES = re.compile(r"/admin/files/([0-9a-f-]{36})/amendment-pages(?:/([0-9]{1,19}))?")
 DATE_EDITOR = re.compile(r"/admin/files/([0-9a-f-]{36})/amendments/([0-9a-f-]{36})/dates(?:/([0-9a-f-]{36})/(edit|remove))?")
+REPLACEMENT_EDITOR = re.compile(r"/admin/files/([0-9a-f-]{36})/amendments/([0-9a-f-]{36})/replacement(/confirm)?")
 
 
 def create_server(
@@ -65,6 +67,9 @@ def create_server(
                 return
             if dates := DATE_EDITOR.fullmatch(target.path):
                 self.show_date_form(*dates.groups())
+                return
+            if (replacement := REPLACEMENT_EDITOR.fullmatch(target.path)) and replacement[3] is None:
+                self.show_replacement_form(replacement[1], replacement[2])
                 return
             if editor := AMENDMENT_EDITOR.fullmatch(target.path):
                 file_id, new, relation_id, action = editor.groups()
@@ -149,6 +154,9 @@ def create_server(
             path = urlsplit(self.path).path
             if dates := DATE_EDITOR.fullmatch(path):
                 self.write_date(*dates.groups())
+                return
+            if replacement := REPLACEMENT_EDITOR.fullmatch(path):
+                self.write_replacement(*replacement.groups())
                 return
             if editor := AMENDMENT_EDITOR.fullmatch(path):
                 file_id, new, relation_id, action = editor.groups()
@@ -340,6 +348,57 @@ def create_server(
                 self.show_amendment_form(file_id, relation_id, action, status=500,
                                          values=fields if action != "delete" else None,
                                          error="The change could not be saved. Try again.")
+
+        def show_replacement_form(self, file_id: str, relation_id: str,
+                                  *, status: int = 200, error: str | None = None) -> None:
+            try:
+                context = application.replacement_editor(file_id, relation_id)
+                self.send_html(status, views.replacement_form(file_id, relation_id, context, csrf_token, error))
+            except OriginalUnavailable as read_error:
+                self.replacement_unavailable(410, file_id, str(read_error))
+            except FileNotFoundError as read_error:
+                self.replacement_unavailable(404, file_id, str(read_error))
+            except AmendmentValidationError as read_error:
+                self.replacement_unavailable(409, file_id, str(read_error))
+            except (OSError, sqlite3.Error):
+                logger.exception("Could not open replacement editor")
+                self.replacement_unavailable(500, file_id, "Could not open the editor. Try again.")
+
+        def replacement_unavailable(self, status: int, file_id: str, error: str) -> None:
+            self.send_html(status, views.page("Replacement unavailable",
+                f'<h1>Replacement unavailable</h1><p>{escape(error)}</p>'
+                f'<p><a href="/admin/files/{file_id}#amendments">Back to document</a></p>'))
+
+        def write_replacement(self, file_id: str, relation_id: str, confirmation: str | None) -> None:
+            try:
+                fields = self.read_admin_fields(
+                    CONFIRMATION_FIELDS if confirmation else SELECTION_FIELDS, "replacement", 2048,
+                )
+                if fields is None:
+                    return
+                if confirmation:
+                    application.confirm_replacement(file_id, relation_id, fields.get("selection_id", ""))
+                else:
+                    application.save_replacement(file_id, relation_id, fields)
+                self.send_response(303)
+                self.send_header("Location", f"{views.amendment_base(file_id)}/{relation_id}/replacement")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            except ReplacementConflict as error:
+                self.show_replacement_form(file_id, relation_id, status=409, error=str(error))
+            except AmendmentValidationError as error:
+                self.show_replacement_form(file_id, relation_id, status=400, error=str(error))
+            except OriginalUnavailable as error:
+                self.replacement_unavailable(410, file_id, str(error))
+            except FileNotFoundError as error:
+                self.replacement_unavailable(404, file_id, str(error))
+            except ValueError:
+                self.send_html(400, views.page("Invalid request", "<h1>Invalid replacement form.</h1>"))
+            except TimeoutError:
+                self.send_html(408, views.page("Request timed out", "<h1>The request timed out. Try again.</h1>"))
+            except (OSError, sqlite3.Error):
+                logger.exception("Replacement change could not be saved")
+                self.replacement_unavailable(500, file_id, "The change could not be saved. Try again.")
 
         def show_date_form(self, file_id: str, relation_id: str, confirmation_id: str | None, action: str | None,
                            *, status: int = 200, fields: dict | None = None, error: str | None = None) -> None:

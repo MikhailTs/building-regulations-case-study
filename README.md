@@ -352,6 +352,22 @@ Import these two PDFs. Both selected pages have extractable text. The quotations
 
 We will record whether each expected reference opens the correct page and supports the quoted passage. Time savings are unmeasured. A future comparison could give readers unfamiliar questions of comparable difficulty, alternate between a folder of PDFs with a viewer and the service, and time each lookup until a colleague verifies the citation.
 
+#### Search across a confirmed replacement
+
+Before confirmed replacements were implemented, the browser found the old boundary phrase on physical page 31 and returned zero results for the new boundary phrase. The following acceptance check exercises `spec://mvp/AMENDMENTS#confirmed-replacement`. An automated test verifies both queries through HTTP and MCP stdio, retrieves both source pages and checks both PDF links. [Sachsen control test](tests/test_replacements.py).
+
+1. Import [MVV TB 2025/1, physical page 31](examples/mvv-tb-2025-1/2026-10-06_dibt_amtliche-mitteilungen-3-2025_ausgabe-2025-1_stand-2025-10-22.pdf#page=31) and [VwV TB Sachsen, physical page 2](examples/vv-tb-2024/2026-10-22_revosax_fassung-gueltig-ab-2025-07-25.pdf#page=2). Record the latter's edition as `Fassung vom 25.07.2025` and jurisdiction as `Sachsen`.
+2. In Anlage A 1.2.6/3, Absatz 2, select the sentence beginning `Für die brandschutztechnische Bemessung` through the colon after `gilt`. Mark the affected words from `wobei für die Klassifizierung Brandwand` through `zusätzlich Folgendes gilt`, leaving the colon outside. Link the instruction on page 2 that quotes both wordings and ends in `ersetzt.`.
+3. Select the new words inside that instruction: `wobei für das Kriterium REI-M und EI-M zusätzlich Folgendes gilt`. Inspect the preview. The word and comma `Mauerwerk,` must remain before the selection and the colon after it. Before confirmation, the new boundary query below should yield no derived result. Confirm the replacement.
+4. Run both queries in the reader UI and through MCP `search`. For the new wording, open both PDF links and retrieve both source pages through `get_passage`.
+
+| Query | Expected after confirmation |
+|---|---|
+| `Mauerwerk, wobei für die Klassifizierung` | Original wording on MVV TB page 31, with the link to the Saxon instruction. |
+| `Mauerwerk, wobei für das Kriterium` | A derived match for Sachsen. The result attributes `Mauerwerk,` to MVV TB page 31 and the replacement words to VwV TB Sachsen page 2. The displayed phrase is labelled as reconstructed. |
+
+On a disposable test collection, change the marked replacement words. The previous reconstruction should cease to appear until the change has been reviewed and confirmed.
+
 ## Build one working slice
 
 The prototype should demonstrate a useful path from an original document to a source-backed result. The common minimum is:

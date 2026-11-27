@@ -85,7 +85,7 @@ class RuntimeTests(unittest.TestCase):
                 tables = {row[0] for row in database.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
                 self.assertEqual(tables, {
                     "documents", "document_files", "file_pages", "extraction_runs", "document_relations",
-                    "effective_date_confirmations", "effective_date_sources",
+                    "effective_date_confirmations", "effective_date_sources", "replacement_selections",
                 })
                 database.execute("CREATE TABLE sentinel (value TEXT)")
                 database.execute("INSERT INTO sentinel VALUES ('preserved')")
