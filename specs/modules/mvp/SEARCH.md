@@ -213,7 +213,7 @@ Decision: 2026-11-25, project owner: "Yes, deletion of the card = deletion of th
 
 **Normative:** Three successive steps have been taken in the development plan, and their implementation and impact assessment are relevant to future work.
 
-
+1. During import, suggest a title, language and edition label based on evidence in the PDF. Show the evidence for each suggestion. Before saving, the administrator can accept, edit or reject a suggestion and fill in a required field manually. An unknown edition can be left blank. The detailed contract is approved at `spec://mvp/IMPORT-SUGGESTIONS#summary`.
 2. Let the administrator link a specific provision of the original edition with a known amendment and specify the boundaries of the change. When searching for a position through the UI or MCP, the reader receives a separate link to the original text and a link to the amendment instruction.
 3. Next to the quotation and the already displayed edition, show the confirmed start and end dates, indicating the source and the affected position, unspecified dates as unknown, you can not infer current status from the absence of an end date.
 

@@ -83,6 +83,41 @@ ordinary write failures roll back the card and remove the incomplete original.
 A process or power failure between saving bytes and committing SQLite can leave
 an unreferenced original; crash recovery and orphan cleanup are subsequent work.
 
+### Preview import suggestions
+
+Choose one PDF in **Import PDF**. Suggestions appear next to title, languages
+and edition, with physical page numbers and short excerpts from the document.
+Use a suggestion to copy it into its field, dismiss it, or enter your own value.
+A conflict lists the available evidence for each option. Clear the edition if
+it is unknown. Choose the document type and save the resulting form as usual.
+
+**Refresh suggestions** keeps your edits and dismissals for the same PDF bytes.
+Choosing different bytes clears the previous title, language and edition decisions.
+A preview does not add anything to the collection. The form supports manual
+import if suggestions are unavailable or JavaScript is off. Text extraction
+may miss pages and the local rules may abstain on layouts they cannot recognize.
+
+To evaluate the effect under spec://mvp/IMPORT-SUGGESTIONS#evaluation, reserve
+unfamiliar PDFs before tuning the rules and independently confirm the expected
+title, languages and edition for each PDF, including allowed alternatives and
+unknowns. Assign each administrator distinct documents per mode, balancing
+document difficulty across modes. Use the same workspace and timing conditions.
+For the manual run, disable JavaScript for the local import form before starting
+the attempt. Use the default browser setting for the suggestions run.
+Start timing on file selection and stop when the saved card appears. Compare the
+saved fields with the reference values. Record incomplete attempts separately.
+
+| Mode | Administrator | PDF | Completed? | Seconds if completed | Incorrect fields | Fields checked |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| Manual / suggestions | Participant ID | Held-out ID | Yes / no | | | |
+
+For each mode report attempts, completions, incomplete attempts, median seconds
+among completed attempts, and errors over checked fields. Report any trade-off
+between speed and accuracy and say when the sample is too small for a conclusion.
+
+With an existing Node installation, `node --test tests/test_import_preview.mjs`
+checks file replacement, stale preview responses and edits during saving.
+
 ### Edit document metadata
 
 From an imported card, choose **Edit metadata**. The form contains the saved

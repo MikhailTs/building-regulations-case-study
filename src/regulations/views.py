@@ -38,19 +38,23 @@ def select_field(name: str, label: str, choices: tuple, values: dict, required=F
 
 def upload_form(values: dict | None = None, error: str | None = None, csrf_token: str = "") -> str:
     values = values or {}
-    alert = f'<div class="notice error" role="alert">{escape(error)}</div>' if error else ""
+    alert = (f'<div class="notice error" role="alert" data-import-error>{escape(error)}</div>'
+             '<p>Select the PDF again before importing.</p>') if error else ""
     body = '<header><p class="eyebrow">Administrator</p><h1>Import a PDF</h1><p>Save an original and prepare its pages for search.</p></header>' + alert
-    body += '<form action="/admin/import" method="post" enctype="multipart/form-data">'
+    body += '<form id="pdf-import" action="/admin/import" method="post" enctype="multipart/form-data">'
     body += '<input type="hidden" name="csrf_token" value="' + escape(csrf_token, quote=True) + '">'
     body += '<section class="panel"><h2>Original file</h2>'
     body += '<label for="pdf">PDF file *</label><input id="pdf" name="pdf" type="file" accept="application/pdf,.pdf" required>'
-    body += '<p class="hint">One PDF per import. Maximum upload request: 64 MiB, including form fields. No OCR.</p></section>'
-    body += metadata_fields(values)
+    body += '<p class="hint">One PDF per import. Maximum upload request: 64 MiB, including form fields.</p>'
+    body += '<button id="preview-pdf" class="secondary" type="button" hidden>Refresh suggestions</button>'
+    body += '<p id="preview-status" role="status" hidden></p></section>'
+    body += '<p id="import-status" class="notice error" role="alert" hidden></p>'
+    body += metadata_fields(values, suggestions=True)
     body += '<div class="actions"><button type="submit">Import PDF</button><a href="/">Cancel</a></div><p class="hint">Processing finishes before the document card opens. Fields marked * are required.</p></form>'
-    return page("Import a PDF", body)
+    return page("Import a PDF", body + '<script type="module" src="/assets/import-preview.js"></script>')
 
 
-def metadata_fields(values: dict) -> str:
+def metadata_fields(values: dict, *, suggestions: bool = False) -> str:
     body = '<section class="panel"><h2>Document details</h2><p class="hint">Use the document itself as your source. Dates are never inferred from the filename.</p><div class="grid">'
     for name, label, required, wide in (
         ("title", "Title", True, True),
@@ -60,6 +64,8 @@ def metadata_fields(values: dict) -> str:
         ("jurisdiction", "Declared jurisdiction", False, False),
     ):
         field = select_field(name, label, DOCUMENT_TYPES, values, required) if name == "document_type" else input_field(name, label, values, required)
+        if suggestions and name in ("title", "languages", "edition_label"):
+            field += f'<div class="suggestions" data-suggestions="{name}" hidden></div>'
         body += f'<div class="{"wide" if wide else ""}">{field}</div>'
     body += '</div><p class="hint">Jurisdiction describes the supplied document; it does not establish legal applicability.</p></section>'
     body += '<section class="panel"><h2>File provenance <span class="optional">Optional</span></h2><p class="hint">Leave unavailable information blank. For repository examples, enter “Provided example collection” as the source.</p><div class="grid">'
