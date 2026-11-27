@@ -1,0 +1,20 @@
+Updated: 2026-11-24T18:46:09Z
+
+# WAL — isolated-python-environment
+
+- WAL-Schema: 1
+- Checkpoint-ID: 2026-11-24T18:46:09Z-developer-completed
+- Task / exact scope: isolated-python-environment; add the user's uv/venv environment rule to AGENTS.md only, with review and QA. Authority: user message in Developer chat 01a20ed8-a861-71e3-8909-45f0f03e91c7 on 2026-11-24. Spec / issue / assignment: NONE (repository work instruction; no product behavior change).
+- Plan approval: Big Boss chat 01a20ed1-71d4-76e2-a079-a354a0f37e2d, turn 01a20edd-131e-7ee3-9a9b-af9b5f5fb794, approved with exact-text and WAL snapshot checks.
+- Checkout: C:/Users/tsare/workspace/building-regulations-case-study; branch master; sole worktree; HEAD e177b1949a68ca4d374d0de2ebdf7dbecaacf3cc. Sole state-changing writer: Developer; all reviewers restricted to read-only.
+- Phase: READY. Policy semantics are the direct user instruction; implementation review and QA both approved. No separate proposed semantic decision awaits acceptance.
+- Constraints: preserve unrelated changes (AGENTS.md Session Contract); follow the user's environment rule now recorded in AGENTS.md Implementation and Verification. No installations, dependency/code/product-spec edits, staging, commits, or global environment changes in this task.
+- Evidence basis excluding ACTIVE_WAL: DIRTY; staged NONE; unstaged README.md (pre-existing); non-ignored untracked: AGENTS.md, BOOT.md, docs/document-metadata-schema.md, docs/mvp-specification.md, specs/BOOT.md, specs/SPEC-PROTOCOL.md, specs/SPEC.template.md, specs/WAL-PROTOCOL.md, specs/WAL.template.md, specs/common/METADATA.md, specs/modules/mvp/SEARCH.md. Expected owned change: AGENTS.md (one added bullet). Project fingerprint: UNAVAILABLE.
+- Input SHA-256: prior AGENTS.md 5770CF4416D5C5C59E190E995172DE0FB6B86A28B42C05EEDD9D0D9916EB5A08; current AGENTS.md 0BE4E875067EDCB665586FBA36DA079C05E7EB97BB00D9648E6497A64350B7B9; specs/BOOT.md 95BB1269164DD9191685C9E69C3D9C3A2FEDC7B0DDF24E870B75E141BA22AA57; specs/WAL-PROTOCOL.md D675F81FD6A2B8D7BA600C40926483BC522CD28383B957AF4DEE1A1176E5C06B.
+- Previous WAL validation: INVALID as continuation for this new task (different task identity). No previous completion claims reused; new scope explicitly authorized by current human request. Snapshot matched before replacement.
+- Verified at 2026-11-24 18:42:17 UTC, basis above: exact AGENTS.md text comparison PASS (original plus one approved bullet); SHA-256 comparison across 25 files PASS (only AGENTS.md changed); HEAD unchanged. PowerShell command: `git ls-files --cached --others --exclude-standard`, then `Get-FileHash -LiteralPath $path -Algorithm SHA256` for each path; `[IO.File]::ReadAllText((Resolve-Path AGENTS.md))` and same for specs/WAL.md; results compared with retained pre-edit snapshot. `git diff --check`: exit 0. Checks cover documentation and preservation only.
+- Reviewer: APPROVED, no findings; read-only verdict observed 2026-11-24T18:44:16Z in Reviewer chat 01a20ed3-d6f7-7272-80a9-d9faddd02bbc, turn 01a20ede-67f1-7183-b44a-ab7216df53fc. Reviewer independently restored original AGENTS.md SHA-256 by removing only the new bullet; git diff --check exit 0.
+- QA: APPROVED, no findings; verdict observed 2026-11-24T18:46:09Z in QA chat 01a20ed6-d03d-7b00-ac70-3271a6ee3543, turn 01a20edf-9b37-73f1-a617-bfd677d4553b. Exact AGENTS.md reconstruction matched original SHA-256; all 23 unrelated files unchanged, including PDFs; HEAD/status unchanged; git diff --check exit 0. No installations observed; application tests not applicable to documentation-only change.
+- Final preservation check at 2026-11-24T18:46:09Z: repeated PowerShell snapshot command and exact retained-content comparisons PASS; only AGENTS.md and ACTIVE_WAL changed, all 25 expected paths present. Outstanding in scope: NONE.
+- Blockers: NONE. Pending decisions: NONE. Temporary code/spec divergence: NONE.
+- Next: load the next human-authorized task. First command: Get-Content -Raw -LiteralPath specs/BOOT.md. Complete when the new scope and checks are identified.
