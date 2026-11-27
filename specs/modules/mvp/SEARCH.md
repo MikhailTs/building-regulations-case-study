@@ -5,7 +5,7 @@
 - Approval authority: project owner
 - Supersedes: NONE
 - Superseded by: NONE
-- Updated: 2026-11-24
+- Updated: 2026-11-25
 
 ## Contract {#summary}
 
@@ -164,6 +164,24 @@ Start with empty storage and import both samples of BauNVO. Requests, expected w
 
 **Traceability:** `docs/mvp-specification.md`, `README.md`, `spec://mvp/SEARCH#acceptance`.
 
+## Post-MVP priorities {#roadmap}
+
+**Normative:** Three successive steps have been taken in the development plan, and their implementation and impact assessment are relevant to future work.
+
+1. When importing, suggest the name, language and designation of the edition according to available certificates in PDF. Show the base of each prompt. Before saving, the administrator can confirm the value, correct it or reject and fill in the mandatory field manually. Unknown edition can be left blank.
+2. Let the administrator link a specific provision of the original edition with a known amendment and specify the boundaries of the change. When searching for a position through the UI or MCP, the reader receives a separate link to the original text and a link to the amendment instruction.
+3. Next to the quotation and the already displayed edition, show the confirmed start and end dates, indicating the source and the affected position, unspecified dates as unknown, you can not infer current status from the absence of an end date.
+
+**Rationale:** The first step simplifies the existing form of importation; the second solves a problem that a literal search alone cannot cope with: an indication of the cancellation of a paragraph may not contain the desired words; the third depends on the accuracy of the connection between the amendment and the specific provision.
+
+**Verification:** For the first step, compare manual input and input with hints on previously unused PDFs by the time before card confirmation and the number of erroneous saved fields. For the second, start with the phrase about the area in § 25c (2), through the UI and MCP, open the source page and Artikel 3, then check that for Abs. 1 shows the deletion of the designation «(1)». For the third, check the date from the source with a clear scope and take a control example without a confirmed date. In both interfaces, expect a confirmed value or explicit uncertainty, respectively.
+
+**Alternatives:** OCR extends search to pages without a text layer, and its priority depends on the frequency of requests to such pages.
+
+**Reconsider when:** Users regularly need scans that cannot be searched or checking clues takes longer than manually typing.
+
+**Traceability:** `spec://mvp/SEARCH#delivery`, `spec://mvp/SEARCH#import`, `spec://mvp/SEARCH#passage`, `spec://common/METADATA#relations`, `spec://common/METADATA#evidence`, Roadmap section in README.
+
 ## End-to-end invariants {#invariants}
 
 - The identity of the quoted original is traced from import to link opening. `spec://mvp/SEARCH#original`, `spec://mvp/SEARCH#passage`.
@@ -174,3 +192,4 @@ Start with empty storage and import both samples of BauNVO. Requests, expected w
 
 - 2026-11-24 - At the request of the user, the first DRAFT contract `spec://mvp/SEARCH#summary` from `docs/mvp-specification.md` is issued. Previous approved addresses and implementation verification results are missing. Invalidates: NONE. Review: NONE.
 - 2026-11-24 - Project owner approved the entire specification (`spec://mvp/SEARCH#summary`) following a human review, changed from DRAFT to APPROVED. Invalidates: validation of the previous status of DRAFT. Review: NONE.
+- 2026-11-25 - The owner of the project adopted the development order in `spec://mvp/SEARCH#roadmap` after discussing a working search, adding criteria for testing three future improvements: Invalidates: the previous README roadmap template. Review: NONE.

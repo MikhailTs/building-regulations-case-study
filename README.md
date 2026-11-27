@@ -272,7 +272,7 @@ Import these two PDFs. Both selected pages have extractable text. The quotations
 | Agent lookup through MCP | Ask “Which paragraphs of § 25c does Artikel 3 repeal, and what phrase about floor area appears in the 1990 paragraph (2)?” Retrieve both sources. The answer should cite “die zulässige Geschoßfläche” on page 141 and the instruction repealing paragraphs 2 and 3 on page 479. |
 | Quote across the deletion boundary | Ask “Quote the end of § 25c (1) and the start of (2) together as they appear in the 1993 act.” The 1990 page shows “bleibt unberührt.” followed by “(2) Wird in Gebieten mit Bebauungsplänen”. Artikel 3 supplies only the editing instructions. The agent should explain why the requested quotation is unavailable in that act and link both pages. |
 
-We will record whether each expected reference opens the correct page and supports the quoted passage. Time savings are unmeasured. A future comparison could give readers unfamiliar questions of comparable difficulty, alternate between a folder of PDFs with a viewer and the service, and time each lookup until a colleague verifies the citation. After exercising the slice, we will use observed difficulties to prioritise the three roadmap steps.
+We will record whether each expected reference opens the correct page and supports the quoted passage. Time savings are unmeasured. A future comparison could give readers unfamiliar questions of comparable difficulty, alternate between a folder of PDFs with a viewer and the service, and time each lookup until a colleague verifies the citation.
 
 ## Build one working slice
 
@@ -336,15 +336,15 @@ Show at least one before/after observation for your chosen workflow on these exa
 
 ## Roadmap
 
-In your fork's README, propose **three next steps**, in priority order:
+The following priorities cover planned work after the MVP. The decision and acceptance criteria are recorded in the [search specification](specs/modules/mvp/SEARCH.md) at `spec://mvp/SEARCH#roadmap`.
 
 | Next step | User/business benefit | Dependency or impact | How to validate | Why this order |
 |---|---|---|---|---|
-| Your proposal | | | | |
+| 1. Suggest metadata during import | Reduce the administrator's typing while keeping them in control of the saved record. | Suggest title, language and edition where supported. Show the evidence and let the administrator edit or discard each suggestion before saving. | On unfamiliar PDFs, compare time to confirm the record and errors in saved fields against manual entry. | Extends the existing import form and can be evaluated independently. |
+| 2. Link a provision to its known amendments | A reader searching for floor area can discover a repeal even when the amending act contains none of the search terms. | Add a curator-maintained link from the affected provision to the amendment. Expose both source pages through the UI and MCP. | Start at § 25c (2) and open Artikel 3 from the result. Repeat for paragraph (1) and verify that only its label was removed. | Page references already work. The missing piece is identifying which provision each instruction changes. |
+| 3. Show evidenced effective dates alongside a citation | Help the reader verify when a change applies to the cited provision. | Extend the existing edition display with the affected provision, each known date and its source. Show unknown dates explicitly. | In both interfaces, verify a dated change against its source and a case with no evidenced end date. The latter must leave current status undetermined by that date. | Provision-level links from step 2 prevent assigning a partial change to an entire document. |
 
-Separate a near-term correctness/operability improvement from a broader product capability. Explain what your prototype makes possible next and where the foundation would need to change. Each step should connect to a user problem, not just name a technology.
-
-Possible directions include extraction review, OCR, re-extraction without losing corrections, version-aware retrieval, relations between documents, source monitoring or a certification workflow. These are choices to discuss, not extra implementation requirements.
+Revisit OCR priority if readers regularly need pages that extraction coverage reports identify as unsearchable. The expected time savings from metadata suggestions and faster lookup remain unmeasured.
 
 ## Scope and time
 
