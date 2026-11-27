@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>$title · Building regulations</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; color: #25352f; background: #f4f6f3; font: 16px/1.55 system-ui, sans-serif; }
+      nav { background: #163d32; color: white; padding: 20px max(24px, calc((100% - 1040px) / 2)); display: flex; gap: 36px; align-items: center; }
+      nav a { color: white; text-decoration: none; } nav strong { letter-spacing: -.03em; }
+      nav span { font-size: 13px; opacity: .75; }
+      main { max-width: 1040px; margin: 40px auto 80px; padding: 0 24px; }
+      header { margin-bottom: 28px; } h1 { font-size: 36px; line-height: 1.2; margin: 8px 0 12px; letter-spacing: -.04em; }
+      h2 { font-size: 20px; margin: 0 0 20px; } p { margin: 8px 0 16px; }
+      .eyebrow { color: #60776d; text-transform: uppercase; font-size: 12px; font-weight: 700; letter-spacing: .12em; }
+      .panel { background: white; border: 1px solid #dce3dc; border-radius: 12px; padding: 28px; margin: 20px 0; }
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 24px; } .wide { grid-column: 1 / -1; }
+      label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+      input, select { width: 100%; border: 1px solid #b8c7be; border-radius: 6px; padding: 11px 12px; font: inherit; background: white; color: inherit; }
+      input:focus, select:focus, button:focus, a:focus { outline: 3px solid #b1d6c3; outline-offset: 2px; }
+      input[type=file] { padding: 24px; background: #f7faf7; border-style: dashed; }
+      a { color: #176548; } button, .button { background: #176548; border: 0; border-radius: 6px; color: white; padding: 12px 20px; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; }
+      .secondary { background: #eaf3ed; color: #176548; } .actions, .row { display: flex; align-items: center; gap: 24px; } .row { justify-content: space-between; }
+      .hint, .optional { color: #64766c; font-size: 14px; } .optional { font-weight: 400; margin-left: 8px; }
+      .notice { padding: 16px 20px; background: #fdf4db; border: 1px solid #e5cf91; border-radius: 6px; margin-bottom: 20px; }
+      .error { color: #82352e; background: #fff0ec; border-color: #e9b7ab; }
+      .badge { background: #eef2eb; color: #4b6655; padding: 3px 9px; border-radius: 5px; font-size: 12px; margin-left: 12px; }
+      dl { display: grid; grid-template-columns: 220px 1fr; gap: 12px 24px; margin: 0; } dt { color: #65756b; } dd { margin: 0; overflow-wrap: anywhere; }
+      .documents { padding: 0; list-style: none; margin: 0; } .documents li + li { border-top: 1px solid #e3e8e1; padding-top: 18px; } .documents li { padding-bottom: 8px; }
+      .empty { padding: 48px; text-align: center; }
+      .snippet, .passage-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+      .snippet { margin: 20px 0; padding-left: 18px; border-left: 3px solid #b1d6c3; }
+      @media (max-width: 650px) { .grid, dl { grid-template-columns: 1fr; } .wide { grid-column: auto; } .panel { padding: 20px; } main { margin-top: 24px; } h1 { font-size: 28px; } .row { align-items: start; flex-direction: column; } nav span { display: none; } }
+    </style>
+  </head>
+  <body>
+    <nav><a href="/"><strong>Building regulations</strong></a><a href="/search">Search</a><a href="/">Documents</a><span>Local workspace</span></nav>
+    <main>$content</main>
+  </body>
+</html>
