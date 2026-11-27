@@ -83,6 +83,47 @@ ordinary write failures roll back the card and remove the incomplete original.
 A process or power failure between saving bytes and committing SQLite can leave
 an unreferenced original; crash recovery and orphan cleanup are subsequent work.
 
+### Edit document metadata
+
+From an imported card, choose **Edit metadata**. The form contains the saved
+title, type, languages, edition, jurisdiction, file extent, source name and both
+publication/download URLs. It uses the same validation and 4096 UTF-8 byte limit
+per field as import. Clear optional text fields to save them as unknown; clearing
+file extent saves `unknown`. **Cancel** leaves the card unchanged. Validation
+errors preserve the entered values and leave all stored metadata unchanged.
+
+**Save metadata** updates the existing card atomically. The collection, search,
+page views and read-only MCP tools show the new values on their next read.
+Document/family/file/passage IDs, existing links, original bytes and extraction
+results are preserved. Reimporting the same bytes with the corrected metadata
+reuses the card; the old metadata now produces a conflict. An editor opened before
+deletion cannot recreate the card: saving returns **404 Document unavailable**.
+Concurrent saves are serialized; the last successful save supplies the values.
+This implements `spec://mvp/SEARCH#edit-metadata` without replacing the PDF.
+
+### Delete an imported document
+
+Open the document card, choose **Delete document**, and check its title, edition
+and PDF filename. **Cancel** returns to the unchanged card. **Delete document
+permanently** removes the entire card, its database records and its stored PDF
+copy. This implements `spec://mvp/SEARCH#delete-document`. The original file you
+selected for upload and other cards are preserved. Deletion is available only in
+the administrator interface; MCP remains read-only.
+
+After success, old card/PDF/page links return **404**, and search excludes the
+document from both results and coverage warnings. Importing the same bytes again
+creates new IDs; old links stay invalid. Partial/failed extractions and cards with
+missing originals can also be removed.
+
+If deletion reports an error, return to its confirmation and retry. A private
+`.deletions/<file_id>` intent marker lets a retry or application restart finish
+cleanup after the SQLite commit. Before commit, the original remains intact;
+after commit, its old ID is unavailable even if physical cleanup is pending.
+Success is returned only after cleanup. There is no trash or undo. This is ordinary
+filesystem deletion; it does not erase backups or guarantee forensic wiping.
+If another database writer prevents opening an original, its URL returns **503**
+with `Retry-After: 1`; retry the same link after the active operation finishes.
+
 ### Reader search and page retrieval
 
 Open <http://127.0.0.1:8000/search> and enter a word or phrase. Search is a literal

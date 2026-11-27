@@ -24,6 +24,8 @@ Start with empty storage and import both samples of BauNVO. Requests, expected w
 - [ ] Request a single citation across the deletion boundary in the 1993 act, the agent explains why there is no such citation in Artikel 3, separately shows the source text and instructions for editing, gives both references.
 - [ ] Automatically check the general search and retrieval of the same page by ID, the safety of the link and bytes when importing the file of the same name, re-import, empty results and retrieval errors. Opening the PDF and the behavior of the agent also manually check the results and the proportion of confirmed links write down after running.
 
+- [ ] On two imported document records, go through editing and deletion scripts according to `spec://mvp/SEARCH#edit-metadata` and `spec://mvp/SEARCH#delete-document`.
+
 ## Scope of the initial release {#scope}
 
 **Normative:** The initial release supports local use by the administrator, the reader and the terminal Codex user. It covers text PDF import, page-by-page extraction, search and opening the original. OCR, editing extracted text, highlighting in the PDF, consolidating amendments and determining legal applicability are outside its scope. The scenarios require no manual or automatic connections between editions.
@@ -65,6 +67,49 @@ Start with empty storage and import both samples of BauNVO. Requests, expected w
 **Reconsider when:** The unit of import or the set of information entered by the administrator will change.
 
 **Traceability:** `spec://common/METADATA#documents`, `spec://common/METADATA#files`, `docs/mvp-specification.md`.
+
+## Editing card metadata {#edit-metadata}
+
+**Normative:** The administrator opens the edit form from the record of an imported edition. The form shows all stored fields that administrators set during import under `spec://mvp/SEARCH#import`, including the source, publication page and download URL. Saving applies the import form's validation rules. An optional field can be cleared. A validation error or cancellation leaves the record unchanged.
+
+A successful save updates the metadata in place. On the next read, the record, collection, search and page retrieval in the UI and MCP show updated values for the fields they expose. Edition, family, file and passage identifiers, page URLs, original bytes and extraction results remain stable. Re-import checks under `spec://mvp/SEARCH#original` use the currently stored metadata. Attempting to save an edit form left open after the record was deleted reports that the document is unavailable.
+
+**Rationale:** Correction of the title or erroneous edition should be visible to the reader, who opens the previously transmitted link to the quote.
+
+**Verification:** Save the link to PDF and `passage_id`, correct the title, clear the edition and change the source. Open the card again and find the same page through UI and MCP. Verify the new metadata, the old identifier and PDF bytes from the old link, check for cancellation and error of the empty name, repeat the import of the same bytes first with the corrected ones, then with the old values, and check the return card and the conflict accordingly.
+
+**Alternatives:** NONE
+
+**Reconsider when:** There will be a requirement to replace the PDF itself or to keep the history of the values of the fields.
+
+**Traceability:** `spec://common/METADATA#import-minimum`, `spec://mvp/SEARCH#passage`, `src/regulations/metadata.py`, `src/regulations/views.py`, `src/regulations/imports.py`, `tests/test_imports.py`, `tests/test_search.py`.
+
+## Removal of the document from the collection {#delete-document}
+
+**Normative:** From a document record, the administrator can delete that specific imported edition in full. Before confirmation, the interface shows the title, known edition label and PDF filename and explains that previous links to the original and pages will stop opening. Cancel returns to the record. Deletion is available in the administrative interface. MCP remains read-only under `spec://mvp/SEARCH#agent`.
+
+After successful deletion, the record disappears from the collection. Its metadata, PDF, extracted pages and processing results are no longer available through the service, and UI and MCP search omit the document from both matches and incomplete coverage notices. Old addresses for the record, original and passages return an explicit “not found” result. This also applies to documents with partial or failed extraction or with an already unavailable original. Other editions, documents with the same name and the file the administrator uploaded remain available.
+
+Deletion has one visible outcome. If the service fails, it reports an error and repeating the request allows deletion of the same record to finish. Repeating it after success reports that the document is missing. Importing identical bytes again creates a new record with new identifiers. Previous links stay invalid.
+
+Confirmed deletion permanently removes from the active storage the records of this card, its files, extracted pages and processing starts, as well as its stored copies of PDF. Recycle bin is not provided. Success is reported after cleaning is completed; uncompleted due to a malfunction cleanup allows the operation to be repeated.
+
+**Rationale:** The administrator can remove the erroneously downloaded document, and the reader with the old link should receive an unambiguous answer about the availability of the quoted original.
+
+**Verification:** Import two different PDFs with the same name, save links to both cards, originals and page identifiers, first cancel the deletion of the first card and open all links. Then confirm the deletion and check the collection, search and retrieval of pages in the UI and MCP, including unmatched and coverage messages. After restarting, open the links of the second document, repeat the deletion of the first document and download it again. Make sure that the previous links of the first document are still invalid. Separately check the card with the missing original, crash and repeat operation.
+
+**Alternatives:** NONE
+
+**Reconsider when:** You will need to restore documents from the trash or common to several cards originals.
+
+**Traceability:** `spec://mvp/SEARCH#original`, `spec://mvp/SEARCH#passage`, `spec://mvp/SEARCH#coverage`, `src/regulations/storage.py`, `src/regulations/imports.py`, `src/regulations/http.py`, `tests/test_imports.py`, `tests/test_search.py`.
+
+<!-- REVIEW id=deleted-card-storage state=CLOSED severity=BLOCKING owner=project-owner
+At: spec://mvp/SEARCH#delete-document
+Issue: The requirement specifies the apparent result of deleting the entire card, requires a decision to physically delete the data.
+Evidence: SQLite stores edition, file, page, and extract run records. The downloaded copy of the PDF is stored separately in the original directory.
+Decision: 2026-11-25, project owner: "Yes, deletion of the card = deletion of the document." entries and a copy of the card PDF are finally deleted; the decision is made in the regulatory text.
+-->
 
 ## Original bytes and repeat submissions {#original}
 
@@ -168,7 +213,7 @@ Start with empty storage and import both samples of BauNVO. Requests, expected w
 
 **Normative:** Three successive steps have been taken in the development plan, and their implementation and impact assessment are relevant to future work.
 
-1. When importing, suggest the name, language and designation of the edition according to available certificates in PDF. Show the base of each prompt. Before saving, the administrator can confirm the value, correct it or reject and fill in the mandatory field manually. Unknown edition can be left blank.
+
 2. Let the administrator link a specific provision of the original edition with a known amendment and specify the boundaries of the change. When searching for a position through the UI or MCP, the reader receives a separate link to the original text and a link to the amendment instruction.
 3. Next to the quotation and the already displayed edition, show the confirmed start and end dates, indicating the source and the affected position, unspecified dates as unknown, you can not infer current status from the absence of an end date.
 
@@ -193,3 +238,5 @@ Start with empty storage and import both samples of BauNVO. Requests, expected w
 - 2026-11-24 - At the request of the user, the first DRAFT contract `spec://mvp/SEARCH#summary` from `docs/mvp-specification.md` is issued. Previous approved addresses and implementation verification results are missing. Invalidates: NONE. Review: NONE.
 - 2026-11-24 - Project owner approved the entire specification (`spec://mvp/SEARCH#summary`) following a human review, changed from DRAFT to APPROVED. Invalidates: validation of the previous status of DRAFT. Review: NONE.
 - 2026-11-25 - The owner of the project adopted the development order in `spec://mvp/SEARCH#roadmap` after discussing a working search, adding criteria for testing three future improvements: Invalidates: the previous README roadmap template. Review: NONE.
+- 2026-11-25 - At the request of the project owner, the imported edition card supports the correction of metadata (`spec://mvp/SEARCH#edit-metadata`) and the removal of a document from the collection (`spec://mvp/SEARCH#delete-document`). Expanded the criteria for `spec://mvp/SEARCH#acceptance`. Invalidates: previous acceptance of import and search as confirmation of the full life cycle of the card. Review: deleted-card-storage.
+- 2026-11-25 - Project owner determined physical deletion in `spec://mvp/SEARCH#delete-document`: deletion of the card permanently deletes its records and saved copies of PDF from the active storage; success after cleaning, failure allows repeat. Invalidates: previous deletion checks without physical cleanup. Review: deleted-card-storage CLOSED.

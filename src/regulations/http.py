@@ -3,6 +3,7 @@
 import argparse
 import logging
 import os
+import re
 import secrets
 import shutil
 import sqlite3
@@ -16,7 +17,7 @@ from .runtime import create_application
 from . import views
 from .imports import ImportConflict
 from .metadata import ImportValidationError
-from .uploads import MAX_UPLOAD_BYTES, parse_upload
+from .uploads import FIELD_NAMES, MAX_UPLOAD_BYTES, parse_upload
 from .search import InvalidQuery, OriginalUnavailable, PassageNotFound
 
 logger = logging.getLogger(__name__)
@@ -49,6 +50,26 @@ def create_server(
             if target.path == "/admin/import":
                 self.send_html(200, views.upload_form(csrf_token=csrf_token))
                 return
+            if target.path.startswith("/admin/files/") and target.path.endswith("/edit"):
+                file_id = unquote(target.path[len("/admin/files/"):-len("/edit")])
+                try:
+                    self.send_html(200, views.edit_form(file_id, application.get_import(file_id), csrf_token))
+                except FileNotFoundError as error:
+                    self.send_html(404, views.page("Document unavailable", escape(str(error))))
+                except (OSError, sqlite3.Error):
+                    logger.exception("Could not open metadata editor")
+                    self.send_html(500, views.page("Editor unavailable", "<h1>Could not open the editor. Try again.</h1>"))
+                return
+            if target.path.startswith("/admin/files/") and target.path.endswith("/delete"):
+                file_id = unquote(target.path[len("/admin/files/"):-len("/delete")])
+                try:
+                    self.send_html(200, views.delete_confirmation(file_id, self.deletion_record(file_id), csrf_token))
+                except FileNotFoundError as error:
+                    self.send_html(404, views.page("Not found", escape(str(error))))
+                except (OSError, sqlite3.Error):
+                    logger.exception("Could not read deletion confirmation")
+                    self.send_html(500, views.page("Deletion unavailable", "<h1>Could not open deletion confirmation. Try again.</h1>"))
+                return
             if target.path.startswith("/admin/files/"):
                 try:
                     record = application.get_import(unquote(target.path[len("/admin/files/"):]))
@@ -59,17 +80,22 @@ def create_server(
             if target.path.startswith("/files/"):
                 try:
                     file_id = unquote(target.path[len("/files/"):])
-                    path = application.original_path(file_id)
-                    with path.open("rb") as original:
-                        self.send_response(200)
-                        self.send_header("Content-Type", "application/pdf")
-                        self.send_header("Content-Length", str(os.fstat(original.fileno()).st_size))
-                        self.send_header("Content-Disposition", f'inline; filename="{file_id}.pdf"')
-                        self.send_header("X-Content-Type-Options", "nosniff")
-                        self.end_headers()
-                        shutil.copyfileobj(original, self.wfile)
+                    original = application.open_original(file_id)
                 except FileNotFoundError as error:
                     self.send_html(404, views.page("Original unavailable", escape(str(error))))
+                    return
+                except (sqlite3.Error, OSError):
+                    logger.exception("Original temporarily unavailable")
+                    self.send_html(503, views.page("Original temporarily unavailable", "<h1>Original temporarily unavailable</h1><p>Please retry this link shortly.</p>"), retry_after=1)
+                    return
+                with original:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/pdf")
+                    self.send_header("Content-Length", str(os.fstat(original.fileno()).st_size))
+                    self.send_header("Content-Disposition", f'inline; filename="{file_id}.pdf"')
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    shutil.copyfileobj(original, self.wfile)
                 return
             try:
                 if target.path == "/search":
@@ -94,6 +120,13 @@ def create_server(
 
         def do_POST(self) -> None:
             if not self.valid_host():
+                return
+            path = urlsplit(self.path).path
+            if path.startswith("/admin/files/") and path.endswith("/edit"):
+                self.edit_metadata(unquote(path[len("/admin/files/"):-len("/edit")]))
+                return
+            if path.startswith("/admin/files/") and path.endswith("/delete"):
+                self.delete_document(unquote(path[len("/admin/files/"):-len("/delete")]))
                 return
             if urlsplit(self.path).path != "/admin/import":
                 self.send_html(404, views.page("Not found", "<h1>Page not found</h1>"))
@@ -145,13 +178,120 @@ def create_server(
                 logger.exception("PDF import could not be saved")
                 self.send_html(500, views.upload_form(fields, "Import could not be saved. Check server diagnostics and try again.", csrf_token))
 
-        def send_html(self, status: int, page: str) -> None:
+        def deletion_record(self, file_id: str):
+            try:
+                return application.get_import(file_id)
+            except FileNotFoundError:
+                if not application.deletion_pending(file_id):
+                    raise
+                return None
+
+        def edit_metadata(self, file_id: str) -> None:
+            expected_origin = "http://" + self.headers["Host"].lower()
+            if (self.headers.get("Origin") not in (None, expected_origin)
+                    or self.headers.get("Sec-Fetch-Site") == "cross-site"):
+                self.send_html(403, views.page("Save rejected", "<h1>Open the editor on this server.</h1>"))
+                return
+            lengths = self.headers.get_all("Content-Length", [])
+            if (len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit()
+                    or len(lengths[0]) > 10 or self.headers.get("Transfer-Encoding") is not None):
+                self.send_html(400, views.page("Invalid request", "<h1>A valid request length is required.</h1>"))
+                return
+            # A UTF-8 byte may occupy three percent-encoded bytes on the wire.
+            if int(lengths[0]) > 3 * 4096 * len(FIELD_NAMES) + 2048:
+                self.send_html(413, views.page("Invalid request", "<h1>Metadata request is too large.</h1>"))
+                return
+            if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/x-www-form-urlencoded":
+                self.send_html(400, views.page("Invalid request", "<h1>Use the metadata form.</h1>"))
+                return
+            fields = {}
+            try:
+                self.connection.settimeout(30)
+                body = self.rfile.read(int(lengths[0]))
+                if len(body) != int(lengths[0]):
+                    raise ValueError("Interrupted request")
+                encoded = body.decode("ascii")
+                if re.search(r"%(?![0-9a-fA-F]{2})", encoded):
+                    raise ValueError("Invalid percent encoding")
+                parsed = parse_qs(encoded, keep_blank_values=True, strict_parsing=True, max_num_fields=len(FIELD_NAMES), errors="strict")
+                if set(parsed) - FIELD_NAMES or any(len(values) != 1 for values in parsed.values()):
+                    raise ValueError("Unexpected or repeated field")
+                fields = {key: values[0] for key, values in parsed.items()}
+                token = fields.pop("csrf_token", "")
+                if not secrets.compare_digest(token.encode("utf-8"), csrf_token.encode("ascii")):
+                    self.send_html(403, views.page("Save rejected", "<h1>Use the current metadata form.</h1>"))
+                    return
+                application.update_metadata(file_id, fields)
+                self.send_response(303)
+                self.send_header("Location", "/admin/files/" + file_id)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            except FileNotFoundError as error:
+                self.send_html(404, views.page("Document unavailable", escape(str(error))))
+            except ImportValidationError as error:
+                self.send_html(400, views.edit_form(file_id, fields, csrf_token, str(error)))
+            except (ValueError, UnicodeError):
+                self.send_html(400, views.page("Invalid request", "<h1>Invalid metadata form.</h1>"))
+            except TimeoutError:
+                self.send_html(408, views.page("Request timed out", "<h1>Save request timed out. Try again.</h1>"))
+            except (OSError, sqlite3.Error):
+                logger.exception("Metadata could not be saved")
+                self.send_html(500, views.edit_form(file_id, fields, csrf_token, "Metadata could not be saved. Try again."))
+
+        def delete_document(self, file_id: str) -> None:
+            expected_origin = "http://" + self.headers["Host"].lower()
+            if (self.headers.get("Origin") not in (None, expected_origin)
+                    or self.headers.get("Sec-Fetch-Site") == "cross-site"):
+                self.send_html(403, views.page("Deletion rejected", "<h1>Open the confirmation on this server.</h1>"))
+                return
+            lengths = self.headers.get_all("Content-Length", [])
+            if (len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit()
+                    or len(lengths[0]) > 10 or self.headers.get("Transfer-Encoding") is not None):
+                self.send_html(400, views.page("Invalid request", "<h1>A valid request length is required.</h1>"))
+                return
+            length = int(lengths[0])
+            if length > 4096:
+                self.send_html(413, views.page("Invalid request", "<h1>Confirmation request is too large.</h1>"))
+                return
+            if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/x-www-form-urlencoded":
+                self.send_html(400, views.page("Invalid request", "<h1>Use the deletion confirmation form.</h1>"))
+                return
+            try:
+                self.connection.settimeout(30)
+                body = self.rfile.read(length)
+                if len(body) != length:
+                    raise ValueError("Interrupted request")
+                fields = parse_qs(body.decode("utf-8"), keep_blank_values=True, strict_parsing=True, max_num_fields=4, errors="strict")
+                if (set(fields) != {"csrf_token", "confirm"} or fields["confirm"] != ["delete"]
+                        or len(fields["csrf_token"]) != 1
+                        or not secrets.compare_digest(fields["csrf_token"][0].encode("utf-8"), csrf_token.encode("ascii"))):
+                    self.send_html(403, views.page("Deletion rejected", "<h1>Confirm deletion using the current form.</h1>"))
+                    return
+                application.delete_document(file_id)
+                self.send_response(303)
+                self.send_header("Location", "/")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            except FileNotFoundError as error:
+                self.send_html(404, views.page("Not found", escape(str(error))))
+            except (ValueError, UnicodeError):
+                self.send_html(400, views.page("Invalid request", "<h1>Invalid deletion confirmation.</h1>"))
+            except TimeoutError:
+                self.send_html(408, views.page("Request timed out", "<h1>Deletion request timed out. Try again.</h1>"))
+            except (OSError, sqlite3.Error):
+                logger.exception("Document deletion did not finish")
+                retry = '/admin/files/' + escape(file_id, quote=True) + '/delete'
+                self.send_html(500, views.page("Deletion did not finish", '<h1>Deletion did not finish</h1><p>Retry the same document to finish deletion.</p><a href="' + retry + '">Return to deletion confirmation</a>'))
+
+        def send_html(self, status: int, page: str, *, retry_after: int | None = None) -> None:
             body = page.encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Cache-Control", "no-store")
+            if retry_after is not None:
+                self.send_header("Retry-After", str(retry_after))
             self.end_headers()
             self.wfile.write(body)
 
