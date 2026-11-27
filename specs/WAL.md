@@ -1,21 +1,12 @@
-Updated: 2026-11-27T01:01:28Z
+Updated: 2026-11-27T02:39:52Z
 
-# WAL — Актуализация описания архитектуры
-
+# WAL — terminal Codex submission evidence
 - WAL-Schema: 1
-- Checkpoint-ID: 57ed1cb7-fe43-458c-99a5-9599332238d1
-- Task: update-architecture-after-confirmed-replacement. Authority: текущий запрос владельца «Пожалуйста, обнови описание архитектуры с учётом последнихизменений». Issue / assignment: NONE.
-- Scope: только docs/architecture.md и ACTIVE_WAL. Отразить реализованные подтверждённые замены: модуль/фасад/HTTP, восьмую таблицу, раздельную выдачу search, происхождение сегментов, проверку актуальности и удаление; актуализировать три Mermaid-схемы.
-- Phase: AWAITING_HUMAN_REVIEW — ожидается приёмка документа владельцем; текущий агент единственный писатель, делегирования нет.
-- Validation: входной checkpoint 271640e0-13ea-42cc-a2d5-e2e1a7407e89 относится к реализации confirmed replacement на прежнем HEAD c8ba5c5 и INVALID как продолжение новой задачи. Явный запрос владельца определил новый объём; checkpoint реконструирован по чистому checkout, git log/diff и текущим исходникам. Входной WAL SHA256 777f0ddc6b72076c8b6b00676173777a6cc8eada3995880ce2a6577617d84f40 перед заменой совпал. Прежняя приёмка поведения UNKNOWN, вне текущей задачи; старые результаты тестов не заявляются как текущие.
-- Basis: C:/Users/tsare/workspace/building-regulations-case-study; branch master; один worktree; HEAD 13ebfe2c6bd9db7c1c87e7ffc1beb40ed31883d3. Стартовый status чистый. Staged NONE; unstaged outside ACTIVE_WAL: docs/architecture.md; untracked NONE; unresolved conflicts NONE.
-- Inputs: spec://mvp/AMENDMENTS#confirmed-replacement @ git blob 0f6b29c6f3c85ae561156c516e876a64058340c0; spec://mvp/SEARCH#search @ c4308b01e880a272161b6ccf24f6404d1a82b37a; spec://mvp/EFFECTIVE-DATES#scope @ f1121fa6068262e3dda41d8efca30bbd667af205; spec://common/METADATA#summary @ ac96b07db44431fbd2700174fd81808a45689130. Нормативные решения не редактировались; описание производное.
-- Fingerprint: canonical UNAVAILABLE (канонический инструмент отсутствует); дополнительный SHA256 карты 69 неизменённых файлов 5958437a08675331854c2b560c1816fb9b1a05c41311b3c13f25b4e40d1315cf. docs/architecture.md SHA256 4aa64f5cad1719c43e2dfd2b85a4741321d1f6a1422c1223d7db6e27bd5e95f5. Все остальные файлы, включая исходники, тесты, спецификации, README и отчёт ревью, совпали с начальной картой SHA256.
-- Constraints: AGENTS.md — сохранить несвязанные изменения, uv/.venv и текущий uv.lock, без commit/push; запрос разрешает обновить описание, а не менять поведение или принимать прежнюю реализацию.
-- Verified at 2026-11-27T01:01:28Z: чтение git diff c8ba5c5..HEAD, replacements.py, storage.py, search.py, HTTP/MCP/views/JS, tests/test_replacements.py, README и адресованного контракта — описанное поведение сверено с реализацией HEAD.
-- Tests/checks at 2026-11-27T01:01:28Z: `uv run --no-sync python -B -` со stdin-валидатором — PASS, exit 0: 24 адреса spec://, одна локальная ссылка, структура 3 Mermaid-блоков, ER-сущности всех 8 таблиц и 52 поля/типа из SCHEMA в SQLite :memory:, каскад replacement_selections, узлы/ссылки схем, сохранность 69 файлов, версия HEAD и отсутствие несвязанных изменений. Первый запуск того же валидатора дал exit 1 из-за ошибочной проверки подстроки «семь таблиц» внутри слова «восемь»; проверка исправлена, документ менять по этому сигналу не потребовалось.
-- Tests/checks at 2026-11-27T01:01:28Z: `git diff --check -- docs/architecture.md` — exit 0, только LF/CRLF; `git diff -- docs/architecture.md` — просмотрены изменения, одна семантическая цель. Поведенческие тесты не запускались: изменена только документация; новых зависимостей нет.
-- Specs / Code: без изменений. Verified boundary: описание и структура Mermaid; визуальный рендер схем не выполнялся. Outstanding: человеческая приёмка документа.
-- Risks & REVIEW: новых нормативных REVIEW нет. Исторический P2 import-extraction-write-lock остаётся в docs/code-review.md, At spec://mvp/SEARCH#runtime, вне текущей задачи.
-- Blockers: NONE. Pending decisions: приёмка документа — владелец проекта. Temporary code/spec divergence: NONE.
-- Next: владелец рассматривает обновлённое описание. First command: `Get-Content -Raw -Encoding utf8 docs/architecture.md`. Done when: явная приёмка либо конкретные замечания к документу.
+- Checkpoint-ID: ffcc64fb-16d6-4786-8f42-869166cd4374
+- Authority: owner reported completing terminal run; verify and document submission evidence. Issue / assignment NONE. Phase READY for transcript.
+- Scope: README evidence for spec://mvp/AMENDMENTS#confirmed-replacement. Preserve other edits and raw logs.
+- Basis: draft, C:/Users/tsare/workspace/building-regulations-case-study, single worktree, HEAD 6ed046d02a7db7d60d96f64d7ed6aefb706757be. Outside WAL: unstaged README.md and specs/modules/mvp/SEARCH.md, untracked selected-events.jsonl, staged NONE. Canonical fingerprint UNAVAILABLE. git hash-object README.md specs/modules/mvp/SEARCH.md selected-events.jsonl dist/codex-demo/events.jsonl returned 47fd5aba2c14f5f93cf8b7fd3c8550d04edc6c1e 3cbd31dd1d33ab319a7e79fbf88ed77734cda04d ce3edf5fb30bcc88621144c173e252b607edbe52 9f032162bbbeff39ad5759beb7634c29987b51f4.
+- Checks at 2026-11-27T02:39:52Z on this basis: inline uv run --no-sync python -B - verified CLI 0.168.0, query, counts, two get_passage IDs, both original URLs and completed turn against version.txt, events.jsonl and answer.md; exit 0. git diff --check exit 0. rg -n '^### Terminal Codex run' README.md -> 236.
+- Boundaries: condensed transcript; query encoding restored for readability. Config provided for reproduction. No new runtime tests. Owner previously confirmed clean-checkout startup and 16 hours. No commit or push.
+- Next action: owner reviews submission evidence. First command: git diff -- README.md. Done when owner accepts wording or requests edits.
+- Blockers NONE. Pending decisions NONE for transcript. Temporary divergence NONE.

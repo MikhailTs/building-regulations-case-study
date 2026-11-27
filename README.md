@@ -1,5 +1,9 @@
 # Building Regulations Knowledge Base Case Study
 
+The prototype lets a reader find a passage and hand a colleague a link to the original PDF page. An administrator can also link a known amendment, confirm effective dates against sources, and preview and confirm one replacement. The reader can then find wording that spans the replacement boundary and inspect both sources.
+
+[Run locally](#run-the-local-application) · [BauNVO acceptance scenarios](#control-passages-for--25c-baunvo) · [Saxon replacement walkthrough](#search-across-a-confirmed-replacement) · [Architecture](docs/architecture.md) · [Next steps](#roadmap)
+
 ## Run the local application
 
 Administrator import implements `spec://mvp/SEARCH#import`,
@@ -9,8 +13,7 @@ and a persistent document card. The runtime uses Python, SQLite, an originals
 directory and server HTML. Reader search and page retrieval implement
 `spec://mvp/SEARCH#search`, `spec://mvp/SEARCH#passage` and
 `spec://mvp/SEARCH#coverage` through the same `Application.search` and
-`Application.get_passage` operations in HTML and MCP. Complete semantic acceptance
-through a terminal Codex client remains separate from the automated MCP checks.
+`Application.get_passage` operations in HTML and MCP. The [terminal Codex run](#terminal-codex-run) demonstrates a lookup across a confirmed replacement.
 
 Prerequisites: **uv** and an already installed **Python 3.14**. From the repository
 root, run:
@@ -186,8 +189,7 @@ documents are listed in coverage issues. A blank query gives HTTP **400**; an un
 passage gives **404**; retrieval of a page whose original became unavailable gives
 **410**. MCP returns corresponding explicit tool errors.
 
-No new database schema, index, service or dependency is needed for this slice.
-Search scans committed pages in Python; scaling/ranking and extraction improvements
+Search scans committed pages in Python and checks confirmed substitutions separately; scaling/ranking and extraction improvements
 remain subsequent work. Original PDF layout can differ from extracted text, so
 check quotations against the linked physical page.
 
@@ -201,7 +203,7 @@ uv run --no-sync regulations-mcp
 
 Transport: **stdio**. Only `search(query)` and `get_passage(passage_id)` are exposed,
 with read-only annotations and structured JSON results. `search` returns
-`query`, `results` and collection `issues`; `get_passage` returns the full `text`,
+`query`, verbatim page matches in `results`, confirmed reconstructions in `replacement_results`, and collection `issues`; `get_passage` returns the full `text`,
 source IDs/metadata and `original_url`. Diagnostics go to stderr; stdout is reserved
 for MCP. The HTTP process
 must run separately when browser access is needed. Both processes should use
@@ -229,16 +231,42 @@ source URL. Read coverage issues before interpreting an empty result.
 For an MCP client, use `uv` as the executable and arguments
 `["--directory", "C:/absolute/path/to/checkout", "run", "--no-sync", "regulations-mcp"]`.
 Run `uv sync --locked` first. This launcher was exercised through the SDK's real
-stdio client; a terminal Codex session and its final configuration remain part
-of later MVP acceptance.
+stdio client and the terminal client described below.
+
+### Terminal Codex run
+
+The owner's terminal recorded **codex-cli 0.168.0**. To reproduce the run, start the HTTP application on port 8000 with the confirmed Saxon replacement. Use the checkout root as the working directory. The following MCP configuration uses the demonstration machine's absolute path; substitute your checkout path in both places.
+
+```toml
+[mcp_servers.regulations]
+command = "uv"
+args = ["--directory", "C:/Users/tsare/workspace/building-regulations-case-study", "run", "--no-sync", "regulations-mcp"]
+
+[mcp_servers.regulations.env]
+REGULATIONS_DATA_DIR = "C:/Users/tsare/workspace/building-regulations-case-study/.data"
+REGULATIONS_HTTP_BASE_URL = "http://127.0.0.1:8000"
+```
+
+**Condensed transcript.** The reader asked Codex to find the phrase across the replacement boundary, retrieve both source pages and attribute the wording. The recorded tool calls were:
+
+| Call to `regulations` | Recorded result |
+|---|---|
+| `search({"query":"Mauerwerk, wobei für das Kriterium"})` | 0 verbatim page matches, 1 reconstructed match for Sachsen, 0 coverage issues. |
+| `get_passage({"passage_id":"f5c74512-e1ac-4105-a14c-10a15d05336d:31"})` | MVV TB 2025/1, physical page 31. |
+| `get_passage({"passage_id":"1deca5b4-3c2b-4b14-9c3b-2de920440a5f:2"})` | VwV TB Sachsen, edition of 25 July 2025, physical page 2. |
+
+Codex attributed the words through `Mauerwerk,` and the trailing colon to MVV TB, and the wording beginning `wobei für das Kriterium` to the Saxon instruction. Its answer included both returned URLs: [original position](http://127.0.0.1:8000/files/f5c74512-e1ac-4105-a14c-10a15d05336d#page=31) and [replacement instruction](http://127.0.0.1:8000/files/1deca5b4-3c2b-4b14-9c3b-2de920440a5f#page=2). File IDs belong to this run. On a fresh import, use the IDs and links returned by your own search.
 
 Verification (standard library `unittest`, no extra test dependencies):
 
 ```powershell
 uv run --no-sync python -m unittest discover -s tests -v
+node --test tests/test_import_preview.mjs tests/test_amendment_editor.mjs
 uv build --offline
 git diff --check
 ```
+
+On 27 November 2026, all 83 Python tests passed in 92.370 seconds, all five JavaScript tests passed, and the offline build produced a wheel and source distribution. Node is needed only for the JavaScript checks.
 
 The tests cover both BauNVO samples and a third text PDF, metadata, physical pages,
 original bytes, repeat/conflicting/concurrent imports, write failure rollback,
@@ -248,9 +276,7 @@ coverage and missing originals, HTML/MCP result equivalence and real stdio calls
 whose PDF URLs work on a nondefault HTTP port.
 They use temporary data and ephemeral loopback ports.
 Run them in an environment that allows local sockets and subprocesses; Windows
-asyncio also needs a loopback socket internally. SDK transport and HTML/page/link
-equivalence tests do not establish the terminal agent's citation behavior; that
-requires a real Codex session and transcript before full MVP acceptance.
+asyncio also needs a loopback socket internally. The terminal transcript above records the citation behavior for the Saxon control query.
 
 Source layout: `src/regulations/application.py` is the shared operation boundary;
 `runtime.py` initializes storage; `storage.py`, `imports.py` and `extraction.py`
@@ -335,7 +361,7 @@ The [MVP specification](docs/mvp-specification.md) defines import, search, sourc
 
 The reader's task is to find a passage and pass it to a colleague who can open the original and check the wording. The brief describes manual lookup, copying and uncertainty about versions. Our hypothesis is that sending the passage together with its document identity, known edition and a link to the physical PDF page will shorten verification. We chose this over reducing administrator preparation time because we can check the citation at the point where a colleague uses it in project notes.
 
-The first slice will take two text-bearing PDFs through admin import, page-level extraction and keyword search. The reader interface and a local MCP client will use the same search and passage retrieval. The administrator will curate metadata and inspect extraction status. A reviewer will be able to check quoted wording against the original PDF. Unknown editions or jurisdictions will be shown as unknown. We would need to confirm with the team who owns metadata quality and who decides applicability during project review.
+The first slice uses two text-bearing BauNVO PDFs for admin import, page-level extraction and keyword search. The reader interface and a local MCP client share search and passage retrieval. The administrator curates metadata and inspects extraction status. The reader checks the wording against the original PDF. Unknown editions and jurisdictions are shown as unknown. We would need to confirm with the team who owns metadata quality and who decides applicability during project review.
 
 #### Control passages for § 25c BauNVO
 
@@ -350,11 +376,11 @@ Import these two PDFs. Both selected pages have extractable text. The quotations
 | Agent lookup through MCP | Ask “Which paragraphs of § 25c does Artikel 3 repeal, and what phrase about floor area appears in the 1990 paragraph (2)?” Retrieve both sources. The answer should cite “die zulässige Geschoßfläche” on page 141 and the instruction repealing paragraphs 2 and 3 on page 479. |
 | Quote across the deletion boundary | Ask “Quote the end of § 25c (1) and the start of (2) together as they appear in the 1993 act.” The 1990 page shows “bleibt unberührt.” followed by “(2) Wird in Gebieten mit Bebauungsplänen”. Artikel 3 supplies only the editing instructions. The agent should explain why the requested quotation is unavailable in that act and link both pages. |
 
-We will record whether each expected reference opens the correct page and supports the quoted passage. Time savings are unmeasured. A future comparison could give readers unfamiliar questions of comparable difficulty, alternate between a folder of PDFs with a viewer and the service, and time each lookup until a colleague verifies the citation.
+In the browser walkthrough, both BauNVO control links opened the expected PDF pages (10 and 2). This checks two references on the supplied sample. Time savings are unmeasured. A future comparison could give readers unfamiliar questions of comparable difficulty, alternate between a folder of PDFs with a viewer and the service, and time each lookup until a colleague verifies the citation.
 
 #### Search across a confirmed replacement
 
-Before confirmed replacements were implemented, the browser found the old boundary phrase on physical page 31 and returned zero results for the new boundary phrase. The following acceptance check exercises `spec://mvp/AMENDMENTS#confirmed-replacement`. An automated test verifies both queries through HTTP and MCP stdio, retrieves both source pages and checks both PDF links. [Sachsen control test](tests/test_replacements.py).
+In the browser walkthrough, the new boundary phrase returned zero results through preview. After confirmation, the same query returned one labelled reconstruction for Sachsen with two source links. The old wording still returned the original page 31. This measures retrieval on one example. The following acceptance check exercises `spec://mvp/AMENDMENTS#confirmed-replacement`. An automated test verifies both queries through HTTP and MCP stdio, retrieves both source pages and checks both PDF links. [Sachsen control test](tests/test_replacements.py).
 
 1. Import [MVV TB 2025/1, physical page 31](examples/mvv-tb-2025-1/2026-10-06_dibt_amtliche-mitteilungen-3-2025_ausgabe-2025-1_stand-2025-10-22.pdf#page=31) and [VwV TB Sachsen, physical page 2](examples/vv-tb-2024/2026-10-22_revosax_fassung-gueltig-ab-2025-07-25.pdf#page=2). Record the latter's edition as `Fassung vom 25.07.2025` and jurisdiction as `Sachsen`.
 2. In Anlage A 1.2.6/3, Absatz 2, select the sentence beginning `Für die brandschutztechnische Bemessung` through the colon after `gilt`. Mark the affected words from `wobei für die Klassifizierung Brandwand` through `zusätzlich Folgendes gilt`, leaving the colon outside. Link the instruction on page 2 that quotes both wordings and ends in `ersetzt.`.
@@ -430,17 +456,19 @@ Show at least one before/after observation for your chosen workflow on these exa
 
 ## Roadmap
 
-The following priorities cover planned work after the MVP. The decision and acceptance criteria are recorded in the [search specification](specs/modules/mvp/SEARCH.md) at `spec://mvp/SEARCH#roadmap`.
+The first three improvements shipped: editable metadata suggestions, links from a provision to an amendment, and source-backed effective dates. The Saxon example additionally demonstrates one confirmed substitution. The following three steps are proposals for the next iteration. [Specification](specs/modules/mvp/SEARCH.md) (`spec://mvp/SEARCH#next-iteration`).
 
-| Next step | User/business benefit | Dependency or impact | How to validate | Why this order |
+| Next step | Expected benefit | Dependency or impact | How to validate | Why this order |
 |---|---|---|---|---|
-| 1. Suggest metadata during import | Reduce the administrator's typing while keeping them in control of the saved record. | Suggest title, language and edition where supported. Show the evidence and let the administrator edit or discard each suggestion before saving. | On unfamiliar PDFs, compare time to confirm the record and errors in saved fields against manual entry. | Extends the existing import form and can be evaluated independently. |
-| 2. Link a provision to its known amendments | A reader searching for floor area can discover a repeal even when the amending act contains none of the search terms. | Add a curator-maintained link from the affected provision to the amendment. Expose both source pages through the UI and MCP. | Start at § 25c (2) and open Artikel 3 from the result. Repeat for paragraph (1) and verify that only its label was removed. | Page references already work. The missing piece is identifying which provision each instruction changes. |
-| 3. Show evidenced effective dates alongside a citation | Help the reader verify when a change applies to the cited provision. | Extend the existing edition display with the affected provision, each known date and its source. Show unknown dates explicitly. | In both interfaces, verify a dated change against its source and a case with no evidenced end date. The latter must leave current status undetermined by that date. | Provision-level links from step 2 prevent assigning a partial change to an entire document. |
-
-Revisit OCR priority if readers regularly need pages that extraction coverage reports identify as unsearchable. The expected time savings from metadata suggestions and faster lookup remain unmeasured.
+| 1. Pilot page-level OCR | Readers can find passages on scanned pages currently flagged by extraction coverage. | Start with the supplied historical BBauG and municipal scans. Keep each OCR passage tied to its physical page, label the extraction method and show failures. A curator checks doubtful readings against the original. | Before tuning, transcribe test phrases from the scans. Compare findable passages before/after and check page links, numbers, units and negations. | Closes a known gap in the corpus. The pilot can be evaluated locally. |
+| 2. Measure lookup and curation | Identify where readers abandon lookup and where administrators spend time. | Define events for search, zero hits, source opening and replacement confirmation. Start with counts and elapsed times; agree retention and access before collection. Identify UI and MCP activity separately. | Check event counts on scripted tasks. In a timed comparison with a folder and PDF viewer, have a colleague verify the cited passage. A click alone cannot establish correctness or time saved. | Establishes a repeatable comparison before changing how curators apply amendments. |
+| 3. Pilot LLM-assisted amendment selection | Reduce the manual work of locating the old and new words. | Let a model propose the operation and exact source spans. Validate both against the PDFs' extracted text, show the existing preview and apply the curator-confirmed selection deterministically. Agree what text may go to an API before a hosted pilot. | Compare manual selection, a rule for explicit substitutions and model suggestions on held-out instructions. Record time to confirmation, incorrect spans and appropriate abstentions. | Reuses the existing editor, provenance and measurement. Expand automation only if the pilot improves the speed/accuracy trade-off. |
 
 ## Scope and time
+
+**Actual time spent: 16 hours.**
+
+**Submission status.** The project owner verified that the application starts successfully from a clean checkout. The test and build results above come from the project workspace. The terminal Codex run above records the tested client version, three MCP calls and both source references. The open import-lock issue can delay access to an existing PDF during another import. [Code review](docs/code-review.md)
 
 **Stop at 16 hours.** Allocate the time between understanding the problem, implementation, verification and documenting decisions. Record actual time and unfinished work. A small working slice with explicit limits is more useful than a broad proposal with no executable result.
 
