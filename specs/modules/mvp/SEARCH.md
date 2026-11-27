@@ -5,7 +5,7 @@
 - Approval authority: project owner
 - Supersedes: NONE
 - Superseded by: NONE
-- Updated: 2026-11-25
+- Updated: 2026-11-27
 
 ## Contract {#summary}
 
@@ -211,7 +211,7 @@ Decision: 2026-11-25, project owner: "Yes, deletion of the card = deletion of th
 
 ## Post-MVP priorities {#roadmap}
 
-**Normative:** Three successive steps have been taken in the development plan, and their implementation and impact assessment are relevant to future work.
+**Normative:** There are three successive steps in the development plan. These steps have been implemented; the time gain remains unmeasured. Suggestions for the next iteration are given in `spec://mvp/SEARCH#next-iteration`.
 
 1. During import, suggest a title, language and edition label based on evidence in the PDF. Show the evidence for each suggestion. Before saving, the administrator can accept, edit or reject a suggestion and fill in a required field manually. An unknown edition can be left blank. The detailed contract is approved at `spec://mvp/IMPORT-SUGGESTIONS#summary`.
 2. Let the administrator link a specific provision in the original edition to a known amendment and identify the boundaries of the change. In UI or MCP search for that provision, the reader gets separate links to the original text and the amendment instruction. The detailed contract is approved at `spec://mvp/AMENDMENTS#summary`.
@@ -227,6 +227,20 @@ Decision: 2026-11-25, project owner: "Yes, deletion of the card = deletion of th
 
 **Traceability:** `spec://mvp/SEARCH#delivery`, `spec://mvp/SEARCH#import`, `spec://mvp/SEARCH#passage`, `spec://common/METADATA#relations`, `spec://common/METADATA#evidence`, Roadmap section in README.
 
+## Proposals for the next iteration {#next-iteration}
+
+**Normative:** The roadmap proposes three future pilots. For OCR, choose pages without a usable text layer, preserve the physical page number, label the recognized text and show incomplete coverage. To measure the workflow, define events for searches, empty results, opening a source and confirming an edit. To assess LLM assistance, have the model suggest the operation and exact replacement boundaries, then verify both sources and confirm in the existing editor. These are evaluation directions. Starting data collection, connecting an API and selecting dependencies each require a separate decision.
+
+**Rationale:** OCR closes the observed gap on the scans provided, and the measurement of search and markup will give the baseline values for the edit automation experiment.
+
+**Verification:** For OCR, verify control quotations, numbers, units, negation and page numbers against the PDF beforehand. For telemetry, check events against a scenario of known length and have a person independently verify the link. For suggestions, compare manual annotation, a template and the model on held-out instructions. Measure time, boundary errors and justified abstentions.
+
+**Alternatives:** Control tasks can be measured manually. For explicitly formulated substitutions, first check a simple template.
+
+**Reconsider when:** The proportion of scans in demand will change, there will be restrictions on the collection of events or transfer of excerpts, or the experience on deferred examples will change the assessment of benefits.
+
+**Traceability:** `spec://mvp/SEARCH#coverage`, `spec://mvp/AMENDMENTS#confirmed-replacement`, Roadmap section in README.
+
 ## End-to-end invariants {#invariants}
 
 - The identity of the quoted original is traced from import to link opening. `spec://mvp/SEARCH#original`, `spec://mvp/SEARCH#passage`.
@@ -240,3 +254,4 @@ Decision: 2026-11-25, project owner: "Yes, deletion of the card = deletion of th
 - 2026-11-25 - The owner of the project adopted the development order in `spec://mvp/SEARCH#roadmap` after discussing a working search, adding criteria for testing three future improvements: Invalidates: the previous README roadmap template. Review: NONE.
 - 2026-11-25 - At the request of the project owner, the imported edition card supports the correction of metadata (`spec://mvp/SEARCH#edit-metadata`) and the removal of a document from the collection (`spec://mvp/SEARCH#delete-document`). Expanded the criteria for `spec://mvp/SEARCH#acceptance`. Invalidates: previous acceptance of import and search as confirmation of the full life cycle of the card. Review: deleted-card-storage.
 - 2026-11-25 - Project owner determined physical deletion in `spec://mvp/SEARCH#delete-document`: deletion of the card permanently deletes its records and saved copies of PDF from the active storage; success after cleaning, failure allows repeat. Invalidates: previous deletion checks without physical cleanup. Review: deleted-card-storage CLOSED.
+- 2026-11-27 – At the request of the owner, OCR offers, measurements and LLM assistance are added to `spec://mvp/SEARCH#next-iteration`. The initial priorities are retained in `spec://mvp/SEARCH#roadmap`. Invalidates: former description of the next steps of README. Review: NONE.
