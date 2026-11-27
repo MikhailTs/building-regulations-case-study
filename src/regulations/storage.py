@@ -85,6 +85,16 @@ CREATE TABLE IF NOT EXISTS document_relations (
 );
 CREATE INDEX IF NOT EXISTS document_relations_source_page
     ON document_relations (source_file_id, source_page_number);
+CREATE TABLE IF NOT EXISTS replacement_selections (
+    relation_id TEXT PRIMARY KEY NOT NULL REFERENCES document_relations(relation_id) ON DELETE CASCADE,
+    selection_id TEXT NOT NULL,
+    position_revision INTEGER NOT NULL,
+    replacement_start INTEGER NOT NULL CHECK (replacement_start >= 0),
+    replacement_end INTEGER NOT NULL CHECK (replacement_start < replacement_end),
+    original_position TEXT NOT NULL,
+    original_instruction TEXT NOT NULL,
+    confirmed INTEGER NOT NULL CHECK (confirmed IN (0, 1))
+);
 CREATE TABLE IF NOT EXISTS effective_date_confirmations (
     confirmation_id TEXT PRIMARY KEY NOT NULL,
     relation_id TEXT NOT NULL REFERENCES document_relations(relation_id) ON DELETE CASCADE,

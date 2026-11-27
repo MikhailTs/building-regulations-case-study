@@ -184,3 +184,46 @@ function setup(form) {
 
 const form = globalThis.document?.getElementById("amendment-form");
 if (form) setup(form);
+
+function setupReplacement(form) {
+  const instruction = document.getElementById("replacement-instruction");
+  const mark = document.getElementById("mark-replacement");
+  const status = document.getElementById("replacement-selection-status");
+  const quote = document.getElementById("replacement-selection-text");
+  const submit = form.querySelector('button[type="submit"]');
+  const confirm = document.querySelector('#confirm-replacement button[type="submit"]');
+  const start = form.elements.namedItem("replacement_start");
+  const end = form.elements.namedItem("replacement_end");
+  const instructionStart = Number(form.dataset.instructionStart);
+  const { text, offsets, characters } = selectionText(JSON.parse(form.dataset.instruction));
+  const savedStart = start.value;
+  const savedEnd = end.value;
+
+  function showSelection(first, last) {
+    quote.textContent = characters.slice(first, last).join("");
+    quote.hidden = false;
+  }
+
+  instruction.value = text;
+  mark.disabled = false;
+  if (savedStart && savedEnd) {
+    showSelection(Number(savedStart) - instructionStart, Number(savedEnd) - instructionStart);
+  }
+  mark.addEventListener("click", () => {
+    const first = offsets[instruction.selectionStart];
+    const last = offsets[instruction.selectionEnd];
+    if (first === undefined || last === undefined || first >= last || !characters.slice(first, last).join("").trim()) {
+      status.textContent = "Select the exact new words in the instruction.";
+      return;
+    }
+    start.value = first + instructionStart;
+    end.value = last + instructionStart;
+    status.textContent = "";
+    showSelection(first, last);
+    submit.disabled = false;
+    if (confirm) confirm.disabled = start.value !== savedStart || end.value !== savedEnd;
+  });
+}
+
+const replacement = globalThis.document?.getElementById("replacement-selection");
+if (replacement) setupReplacement(replacement);

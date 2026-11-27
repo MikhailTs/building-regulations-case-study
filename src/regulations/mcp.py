@@ -23,6 +23,10 @@ def create_server(application: Application) -> MCPServer:
             "say that it needs checking against the PDF. Identify any source whose original is unavailable "
             "and the part that cannot be verified. An empty amendments array means there are no registered links "
             "for this result. Keep verbatim quotes separate from explanation and give each quote its original_url. "
+            "Search replacement_results are reconstructions with one confirmed substitution. Identify the original "
+            "edition and the instruction jurisdiction. For each segment, its source selects either the original or "
+            "instruction page. Retrieve both pages with get_passage and cite their respective original_url values. "
+            "Describe the combined wording as reconstructed and quote each verified source separately. "
             "Use effective_dates only for the affected excerpt in its own scope. For search, respect "
             "applies_to_displayed_match. Retrieve the available evidence pages with get_passage before citing dates. "
             "Describe unknown, unavailable or conflicting dates without resolving them yourself. "
@@ -35,7 +39,7 @@ def create_server(application: Application) -> MCPServer:
 
     @server.tool(annotations=read_only, structured_output=True)
     def search(query: str) -> dict[str, Any]:
-        """Search accessible source pages; returns results and collection coverage issues."""
+        """Search accessible pages and confirmed reconstructions, with source references and coverage issues."""
         try:
             return application.search(query)
         except InvalidQuery as error:

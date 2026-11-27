@@ -5,7 +5,7 @@
 - Approval authority: project owner
 - Supersedes: NONE
 - Superseded by: NONE
-- Updated: 2026-11-26
+- Updated: 2026-11-27
 
 ## Contract {#summary}
 
@@ -129,6 +129,22 @@ Confirmed deletion of either of the two cards involves deleting dependent link r
 
 **Traceability:** `spec://mvp/SEARCH#edit-metadata`, `spec://mvp/SEARCH#delete-document`, `spec://mvp/SEARCH#original`, `src/regulations/deletion.py`, `tests/test_deletion.py`.
 
+## Searching a provision with one confirmed replacement {#confirmed-replacement}
+
+**Normative:** For an existing link, the administrator can select the exact replacement wording within the annotated instruction. The service shows the original provision and previews one replacement by joining the text before the affected range, the selected replacement wording and the text after the range. Search includes the reconstruction only after explicit confirmation. Before applying it, the service checks the edition, boundaries and that the selected source wording still matches the confirmed passage. Changing any confirmed selection requires confirmation again.
+
+The UI and MCP search the reconstruction with the same normalization as the original page. A match across the replacement boundary returns reconstructed text with the original edition and the amendment's scope, which is Sachsen in the control example. The unchanged parts of the provision come from the original page and the replacement words come from the instruction page. Each link opens at the corresponding physical page. Original matches remain available, and requesting the original page returns its extracted text. If a verifiable source is unavailable, the reconstruction is excluded from verifiable results. Each confirmed replacement applies independently to its own original range. Chaining amendments and determining the current edition remain separate tasks.
+
+**Rationale:** In the Saxon example, no PDF contains a combination of the original word in front of the boundary and the new wording after it, and the stored link allows you to collect the search variant and explain the origin of each part.
+
+**Verification:** Execute the «Search across a confirmed replacement» script in README via web and MCP. Check source and derivative output, both pages, no derivative result before confirmation and after change of allocation.
+
+**Alternatives:** Exact selection and deterministic substitution suffice for this operation. Templates or LLMs may suggest selections if manual preparation becomes a bottleneck.
+
+**Reconsider when:** You will need to search for the result of several consecutive edits of one position or process the insert without replaceable text.
+
+**Traceability:** `spec://mvp/AMENDMENTS#link`, `spec://mvp/AMENDMENTS#matching`, `spec://mvp/SEARCH#search`, `spec://mvp/SEARCH#passage`, `src/regulations/replacements.py`, `src/regulations/search.py`, `src/regulations/views.py`, `src/regulations/http.py`, `src/regulations/mcp.py`, `tests/test_replacements.py`.
+
 ## End-to-end invariants {#invariants}
 
 - The starting position and the instruction are checked against different originals. The address is defined in `spec://mvp/AMENDMENTS#link`.
@@ -140,3 +156,4 @@ Confirmed deletion of either of the two cards involves deleting dependent link r
 - 2026-11-25 - At the request of the project owner, the second item `spec://mvp/SEARCH#roadmap` is detailed in DRAFT `spec://mvp/AMENDMENTS#summary`. The previous approved behavior continues. Invalidates: NONE. Review: NONE.
 - 2026-11-25 - The owner of the project approved `spec://mvp/AMENDMENTS#summary` for transfer to development. DRAFT → APPROVED. Invalidates: validation of the former status of DRAFT. Review: NONE.
 - 2026-11-26 - Project owner agreed to clarify `spec://mvp/AMENDMENTS#curation` and `spec://mvp/AMENDMENTS#acceptance`. List and operations with links are supplemented by viewing details and switching in both directions to specific communication based on the results of manual acceptance. Invalidates: previous checks of card navigation on these anchors. Review: amendments-card-navigation (CLOSED).
+- 2026-11-27 - The project owner agreed on a limited solution in `spec://mvp/AMENDMENTS#confirmed-replacement`: a single derivative search option contract added. Invalidates: NONE for the original search; the previous zero SERP validation serves as the initial observation for the new scenario. Review: NONE.

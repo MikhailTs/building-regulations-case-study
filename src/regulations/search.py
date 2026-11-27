@@ -4,7 +4,7 @@ import re
 from bisect import bisect_right
 from contextlib import closing
 
-from . import amendments, effective_dates
+from . import amendments, effective_dates, replacements
 from .config import Settings
 from .imports import CARD_QUERY
 from .passages import (
@@ -49,6 +49,51 @@ def match_overlap(normalized, offsets, needle, start):
         return index < len(starts) and starts[index] < right
 
     return overlaps
+
+
+def replacement_results(settings: Settings, database, available: dict[str, bool], needle: str) -> list[dict]:
+    results = []
+    for relation, target, source in replacements.confirmed_variants(database, available):
+        before, inserted, after = replacements.pieces(
+            relation, target, source, relation["replacement_start"], relation["replacement_end"],
+        )
+        variant = before + inserted + after
+        inserted_start, inserted_end = len(before), len(before) + len(inserted)
+        normalized, offsets = normalized_text(variant)
+        start = normalized.find(needle)
+        while start != -1:
+            first = offsets[start]
+            last = offsets[start + len(needle) - 1] + 1
+            if first >= inserted_end:
+                break
+            if last > inserted_start:
+                left, right = max(0, first - 100), min(len(variant), last + 100)
+                segments = []
+                for origin, variant_start, length, source_start in (
+                    ("original", 0, len(before), relation["target_start"]),
+                    ("instruction", inserted_start, len(inserted), relation["replacement_start"]),
+                    ("original", inserted_end, len(after), relation["affected_end"]),
+                ):
+                    segment_start = max(left, variant_start)
+                    segment_end = min(right, variant_start + length)
+                    if segment_start < segment_end:
+                        segments.append({
+                            "source": origin, "text": variant[segment_start:segment_end],
+                            "start_offset": source_start + segment_start - variant_start,
+                            "end_offset": source_start + segment_end - variant_start,
+                        })
+                results.append({
+                    "kind": "confirmed_replacement",
+                    "relation_id": relation["relation_id"],
+                    "target_locator": relation["target_locator"],
+                    "original": page_identity(settings, target),
+                    "instruction": page_identity(settings, source) | {"locator": relation["instruction_locator"]},
+                    "segments": segments,
+                    "snippet": ("…" if left else "") + variant[left:right] + ("…" if right < len(variant) else ""),
+                })
+                break
+            start = normalized.find(needle, start + 1)
+    return results
 
 
 def search(settings: Settings, query: str) -> dict:
@@ -108,7 +153,8 @@ def search(settings: Settings, query: str) -> dict:
                     settings, database, row["file_id"], row["page_number"], text, dated_ranges, available, (first, last),
                 ),
             })
-    return {"query": query, "results": results, "issues": issues}
+        derived = replacement_results(settings, database, available, needle)
+    return {"query": query, "results": results, "replacement_results": derived, "issues": issues}
 
 
 def get_passage(settings: Settings, passage_id: str) -> dict:

@@ -1,5 +1,6 @@
 """Server HTML for the local administrator; input is escaped on output."""
 
+import json
 from html import escape
 from importlib.resources import files
 from string import Template
@@ -211,7 +212,8 @@ def amendment_card_links(file_id: str, links: list[dict], amended_cards: list[di
                 + '</div></details>'
                 + f'<p><a href="/admin/files/{source_id}#amendments">{escape(link["title"])}</a>'
                   f' · {escape(edition)} · {escape(link["instruction_locator"])}</p>'
-                + f'<div class="actions"><a href="{dates_path}">Date confirmations</a><a href="{path}/edit">Edit link</a>'
+                + f'<div class="actions"><a href="{path}/replacement">Replacement</a>'
+                  f'<a href="{dates_path}">Date confirmations</a><a href="{path}/edit">Edit link</a>'
                   f'<a href="{path}/delete">Remove link</a></div></li>'
             )
         body += '</ul>'
@@ -327,11 +329,69 @@ def remove_amendment_form(file_id: str, relation_id: str, values: dict, csrf_tok
     return page(title, body)
 
 
+def replacement_form(file_id: str, relation_id: str, context: dict, csrf_token: str,
+                     error: str | None = None) -> str:
+    action = f"{amendment_base(file_id)}/{relation_id}/replacement"
+    token = f'<input type="hidden" name="csrf_token" value="{escape(csrf_token, quote=True)}">'
+    selection = context["selection"]
+    start = selection["replacement_start"] if selection else ""
+    end = selection["replacement_end"] if selection else ""
+    original, instruction = context["original"], context["instruction"]
+    data = escape(json.dumps(context["instruction_text"]), quote=True)
+    body = '<header><h1>Confirm a replacement</h1>'
+    body += f'<p>{escape(original["title"])} · {escape(context["target_locator"])}</p></header>'
+    if error:
+        body += f'<p class="notice error" role="alert">{escape(error)}</p>'
+    body += (
+        '<section class="panel"><h2>Original position</h2>'
+        f'<blockquote class="snippet">{escape(context["position_text"])}</blockquote>'
+        '<h3>Affected text</h3>'
+        f'<blockquote class="snippet">{escape(context["affected_text"])}</blockquote>'
+        + source_page_links(original, "original position")
+        + '</section><section class="panel"><h2>Amendment instruction</h2>'
+        f'<p>{escape(instruction["title"])} · {escape(context["instruction_locator"])}</p>'
+        + source_page_links(instruction, "amendment instruction")
+        + f'<form method="post" action="{action}" id="replacement-selection" '
+        f'data-instruction="{data}" data-instruction-start="{context["instruction_start"]}">'
+        + token
+        + f'<input type="hidden" name="position_revision" value="{context["position_revision"]}">'
+        f'<input type="hidden" name="replacement_start" value="{start}">'
+        f'<input type="hidden" name="replacement_end" value="{end}">'
+        '<label for="replacement-instruction">Select the exact new words in the marked instruction</label>'
+        '<textarea id="replacement-instruction" class="selection-text" rows="6" readonly></textarea>'
+        '<noscript><p class="notice">Enable JavaScript to select the new words.</p></noscript>'
+        '<button id="mark-replacement" type="button" class="secondary" disabled>Mark new words</button>'
+        '<p id="replacement-selection-status" role="status"></p>'
+        '<blockquote class="snippet" id="replacement-selection-text" hidden></blockquote>'
+        '<button type="submit" disabled>Save selection and preview</button></form></section>'
+    )
+    if selection:
+        before, inserted, after = (escape(part) for part in context["preview"])
+        body += (
+            '<section class="panel"><h2>Reconstructed position</h2>'
+            f'<blockquote class="snippet">{before}<mark>{inserted}</mark>{after}</blockquote>'
+        )
+        if selection["confirmed"]:
+            body += '<p>This replacement is confirmed and included in search.</p>'
+        else:
+            selection_id = escape(selection["selection_id"], quote=True)
+            body += (
+                f'<form method="post" action="{action}/confirm" id="confirm-replacement">'
+                + token
+                + f'<input type="hidden" name="selection_id" value="{selection_id}">'
+                '<button type="submit">Confirm replacement</button></form>'
+            )
+        body += '</section>'
+    body += f'<p><a href="/admin/files/{file_id}#amendment-{relation_id}">Back to amendment link</a></p>'
+    body += '<script type="module" src="/assets/amendment-editor.js"></script>'
+    return page("Confirm a replacement", body)
+
+
 def search_form(query: str = "", response: dict | None = None, error: str | None = None) -> str:
     body = '<header><p class="eyebrow">Reader</p><h1>Search documents</h1><p>Find a source page and check its original PDF.</p></header>'
     body += '<form class="panel" action="/search" method="get"><label for="query">Word or phrase</label>'
     body += '<input id="query" name="q" type="search" value="' + escape(query, quote=True) + '" required>'
-    body += '<p class="hint">Case and whitespace are ignored. Matches stay within one physical page.</p><button type="submit">Search</button></form>'
+    body += '<p class="hint">Search ignores case and whitespace.</p><button type="submit">Search</button></form>'
     if error:
         body += '<div class="notice error" role="alert">' + escape(error) + '</div>'
     if response is None:
@@ -353,9 +413,10 @@ def search_form(query: str = "", response: dict | None = None, error: str | None
                 body += '<p>' + escape(issue["error_details"]) + '</p>'
             body += '</li>'
         body += '</ul></section>'
-    if not response["results"]:
+    reconstructed = response.get("replacement_results", [])
+    if not response["results"] and not reconstructed:
         body += '<section class="panel empty"><h2>No matches among available pages</h2><p>Try another word or phrase. Any collection limitations are listed above.</p></section>'
-    else:
+    if response["results"]:
         body += f'<p>Matching pages among available pages: {len(response["results"])}.</p>'
         for result in response["results"]:
             passage_url = "/passages/" + quote(result["passage_id"], safe="")
@@ -366,7 +427,36 @@ def search_form(query: str = "", response: dict | None = None, error: str | None
             body += date_views.reader_dates(result["effective_dates"])
             body += '<div class="actions"><a href="' + passage_url + '">Read full page</a><a href="' + escape(result["original_url"], quote=True) + '" target="_blank" rel="noopener">Open original PDF</a></div>'
             body += known_amendments(result) + '</article>'
+    for result in reconstructed:
+        original, instruction = result["original"], result["instruction"]
+        scope = escape(instruction["jurisdiction"] or "Unknown")
+        snippet = "".join(
+            f'<mark>{escape(segment["text"])}</mark>' if segment["source"] == "instruction" else escape(segment["text"])
+            for segment in result["segments"]
+        )
+        body += (
+            f'<article class="panel" data-replacement-relation="{result["relation_id"]}">'
+            f'<h2>Reconstructed match · {scope}</h2>'
+            f'<h3>{escape(original["title"])} · {escape(result["target_locator"])}</h3>'
+            + source_metadata(original)
+            + '<p class="hint">Highlighted words come from the amendment instruction. The surrounding text comes from the original position.</p>'
+            + f'<blockquote class="snippet">{snippet}</blockquote>'
+            + source_page_links(original, "original position")
+            + f'<h3>{escape(instruction["title"])} · {escape(instruction["locator"])}</h3>'
+            + source_metadata(instruction)
+            + source_page_links(instruction, "amendment instruction")
+            + '</article>'
+        )
     return page("Search results", body)
+
+
+def source_page_links(record: dict, label: str) -> str:
+    passage = quote(record["passage_id"], safe="")
+    pdf = escape(record["original_url"], quote=True)
+    return (
+        f'<div class="actions"><a href="/passages/{passage}">Read {label} page</a>'
+        f'<a href="{pdf}" target="_blank" rel="noopener">Open {label} PDF</a></div>'
+    )
 
 
 def source_metadata(record: dict) -> str:

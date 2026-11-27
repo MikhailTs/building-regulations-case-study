@@ -1,20 +1,18 @@
-Updated: 2026-11-26T19:32:27Z
+Updated: 2026-11-27T00:38:11Z
 
-# WAL - Fix P3 in the launch description
+# WAL — confirmed replacement
 
 - WAL-Schema: 1
-- Checkpoint-ID: a1d113ad-7c83-42fc-865c-fdaa35b17e6a
-- Task: fix-review-p3-startup-documentation. Authority: Owner of the Fix P3 For Now project. Issue/assignment/regulatory spec: NONE; editorial edit on the observed implementation.
-- Scope: README.md – creating missing tables/indices, adding position_revision in the absence, saving rows and SQLite version metadata, lack of a separate mechanism for versioned migrations; docs/code-review.md – current status P3. P2 and implementation outside the current editing.
-- Phase: AWAITING_HUMAN_REVIEW; the corrected wording is expected to be accepted by the owner: the sole writer is a current agent; no delegation.
-- Revalidation: The previous checkpoint 4f3e3e4b-c7aa-4308-b4a4-0756bf470c78 - STALE due to the refining of the scope by the current request; the authority of the new volume is explicit. Checkout/HEAD/worktree and SHA256 architecture.md/code-review.md coincided with the previous checkpoint. Old test results are not stated as new tests.
-- Basis: C:/Users/tsare/workspace/building-regulations-case-study; branch master; one worktree; HEAD 4ff71ad3d95373b6ba3011948af323abf3c5c82b; staged NONE; unresolved conflicts NONE.
-- Unstaged outside ACTIVE_WAL: README.md, specs/modules/mvp/SEARCH.md, src/regulations/amendments.py, src/regulations/application.py, src/regulations/deletion.py, src/regulations/http.py, src/regulations/mcp.py, src/regulations/search.py, src/regulations/storage.py, src/regulations/templates/amendment-editor.js, src/regulations/templates/index.html, src/regulations/views.py, tests/test_amendments.py, tests/test_runtime.py.
-- Non-ignored untracked: docs/architecture.md, docs/code-review.md, specs/modules/mvp/EFFECTIVE-DATES.md, src/regulations/date_views.py, src/regulations/effective_dates.py, src/regulations/templates/effective-date-editor.js, tests/test_effective_dates.py.
-- Project fingerprint: UNAVAILABLE (canonical instrument missing). SHA256 current inputs/artifacts: {"README.md": "af7ea56f5a1b239006018a2579501fbbb646d034a68b5c2f05cd32f9e000424b", "docs/code-review.md": "f084699d3e80563d3ff84cceb59fb37a2e37bac106de0e08c71f379060a87517", "src/regulations/storage.py": "1c851516ba167b5972a6180ae596eb3836ae74ad2142cc4c92742da350138fbd"}. SHA256 input WAL: 62d3f61f03c6b978d356fa33c42c4d7d63b9fd2bcfcd4765ff5ad032e678ea02. The remaining 66 files are checked against the SHA256 initial map and saved, including all previous code changes/specs/tests.
-- Constraints: AGENTS.md - save unrelated changes, use uv/.venv, without commit/push; current request is limited to P3.
-- Verified at 2026-11-26T19:32:27Z: reading README.md:34-42 and src/regulations/storage.py:123-130 - wording agreed with initialize; `git diff --check -- README.md docs/code-review.md` - exit 0; `git diff -- README.md` - only replacement of the launch description. `uv run --no-sync python -` - exit 0: checked new wording, the presence of the corresponding ALTER/PRAGMA in the code, the P3 correction mark and open P2, the absence of end gaps in two documents, the safety of 66 files, the immutability of HEAD/index and no conflicts changes.
-- Verified boundary: Only editorial synchronization of documentation; behavior tests were not re-run, source code and tests were not changed. Outstanding: human acceptance of the wording P3. Specs: unchanged. Code: unchanged. P3: corrected in README, status reflected in the report.
-- Risks & REVIEW: P2 import-extraction-write-lock remains OPEN/ADVISORY in docs/code-review.md, At spec://mvp/SEARCH#runtime.
-- Blockers: NONE. Pending decisions: Acceptance of the wording P3 - owner of the project. Temporary code/spec divergence: NONE.
-- Next: The owner considers fixing P3. First command: `git diff -- README.md`. Done when: received an explicit acceptance or specific wording correction.
+- Checkpoint-ID: 271640e0-13ea-42cc-a2d5-e2e1a7407e89
+- Task authority: owner request to implement spec://mvp/AMENDMENTS#confirmed-replacement in this chat, with plan approval from Big Boss (turn 01a21a5b-bea0-7de3-b9b3-d0bd910274e7). Issue and assignment: NONE.
+- Scope: one explicitly confirmed substitution per existing amendment link, searchable in UI and MCP with source attribution.
+- Basis: C:/Users/tsare/workspace/building-regulations-case-study, single worktree, master, HEAD c8ba5c5792ae8afbfb3c6b8eab86ce50b2632455. State excluding WAL (git porcelain): ` M README.md`, ` M specs/modules/mvp/AMENDMENTS.md`, ` M src/regulations/application.py`, ` M src/regulations/http.py`, ` M src/regulations/mcp.py`, ` M src/regulations/search.py`, ` M src/regulations/storage.py`, ` M src/regulations/templates/amendment-editor.js`, ` M src/regulations/views.py`, ` M tests/test_runtime.py`, `?? src/regulations/replacements.py`, `?? tests/test_replacements.py`. Canonical fingerprint: UNAVAILABLE.
+- Inputs: spec://mvp/AMENDMENTS#confirmed-replacement @ 0f6b29c6f3c85ae561156c516e876a64058340c0, spec://mvp/SEARCH#search @ c4308b01e880a272161b6ccf24f6404d1a82b37a, README.md control scenario @ e5de1a14d379f4ad946a78036c023b3de7366cd8. Toolchain: uv 0.13.7, Python 3.14.7, Node 23.11.0, project uv.lock.
+- Phase: AWAITING_HUMAN_REVIEW. Implementation, review, and independent QA are complete on this evidence basis.
+- Constraints: sole checkout writer per AGENTS.md; preserve prior README/spec content apart from the narrow QA corrections; Big Boss approval before implementation, then read-only Reviewer and QA; no commit or push request.
+- Verified on this basis: Observed by 2026-11-27T00:30:06Z, uv run --no-sync python -B -m unittest discover -s tests -v passed 83 tests, node --test tests/test_amendment_editor.mjs tests/test_import_preview.mjs passed 5, and node --check src/regulations/templates/amendment-editor.js passed. The real Sachsen case passed through HTTP/MCP stdio and marking, preview, confirmation and dual-source search were also observed in a browser on a disposable collection. Reviewer APPROVE 01a21a64-11b2-7ea3-9909-e948ad40bb68 and 01a21a6e-6839-7a93-8abd-5e391dfb1a22. QA 01a21a6a-d0c6-76f0-a704-ffd4bc1d4f85 passed all 4 focused Python and 5 Node tests plus an independent replacement boundary case, and requested two editorial fixes. QA PASS 01a21a6f-38d1-7230-89a2-ae36672e7c50 at 2026-11-27T00:37Z after re-checking the two corrections and references. git diff --check and git diff --cached --check passed with line-ending notices. The docs-only correction preserved the approved text and all tested code/test blobs. Checkpoint validation ran at 2026-11-27T00:38:11Z.
+- Outstanding: Human semantic acceptance of the README scenario.
+- Blockers: NONE
+- Pending decisions: Project owner semantic acceptance.
+- Temporary code/spec divergence: NONE
+- Next action: Obtain human acceptance for the Sachsen control scenario. First command: Get-Content README.md | Select-Object -Skip 354 -First 15 Done when: The owner explicitly accepts the observed behavior against spec://mvp/AMENDMENTS#confirmed-replacement.
