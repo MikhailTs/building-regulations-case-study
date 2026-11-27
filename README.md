@@ -34,8 +34,10 @@ before changing the external environment.
 
 Both entry points use `REGULATIONS_DATA_DIR` (default: `.data` relative to the
 process working directory). On startup they create `regulations.sqlite3` and
-`originals/` there. Startup creates the initial import tables if absent and
-preserves existing data and SQLite version metadata; it does not run migrations.
+`originals/` there. Startup creates missing tables and indexes and adds
+`position_revision` to an existing `document_relations` table if the column is
+absent, preserving existing rows and SQLite version metadata. There is no separate
+versioned migration mechanism.
 To use a different directory, set it before starting either process:
 
 ```powershell

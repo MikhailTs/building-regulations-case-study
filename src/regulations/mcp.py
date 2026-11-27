@@ -23,6 +23,10 @@ def create_server(application: Application) -> MCPServer:
             "say that it needs checking against the PDF. Identify any source whose original is unavailable "
             "and the part that cannot be verified. An empty amendments array means there are no registered links "
             "for this result. Keep verbatim quotes separate from explanation and give each quote its original_url. "
+            "Use effective_dates only for the affected excerpt in its own scope. For search, respect "
+            "applies_to_displayed_match. Retrieve the available evidence pages with get_passage before citing dates. "
+            "Describe unknown, unavailable or conflicting dates without resolving them yourself. "
+            "The last day is inclusive. Do not use these boundaries to infer current validity. "
             "Report coverage issues, including when there are no results. Do not infer legal applicability "
             "or consolidate amendments; say when a source does not support a requested quote."
         ),

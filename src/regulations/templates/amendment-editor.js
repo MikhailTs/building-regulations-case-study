@@ -25,7 +25,7 @@ async function request(path) {
   return data;
 }
 
-function pagePicker(form, side, keys, changed) {
+export function pagePicker(form, side, keys, changed) {
   const select = form.elements.namedItem(side + "_passage_id");
   const textarea = document.getElementById(side + "-text");
   const original = document.getElementById(side + "-original");

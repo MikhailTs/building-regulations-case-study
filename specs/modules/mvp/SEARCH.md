@@ -215,7 +215,7 @@ Decision: 2026-11-25, project owner: "Yes, deletion of the card = deletion of th
 
 1. During import, suggest a title, language and edition label based on evidence in the PDF. Show the evidence for each suggestion. Before saving, the administrator can accept, edit or reject a suggestion and fill in a required field manually. An unknown edition can be left blank. The detailed contract is approved at `spec://mvp/IMPORT-SUGGESTIONS#summary`.
 2. Let the administrator link a specific provision in the original edition to a known amendment and identify the boundaries of the change. In UI or MCP search for that provision, the reader gets separate links to the original text and the amendment instruction. The detailed contract is approved at `spec://mvp/AMENDMENTS#summary`.
-3. Next to the quotation and the already displayed edition, show the confirmed start and end dates, indicating the source and the affected position. Unspecified dates as unknown. No end date can be deduced from the current status. The draft contract for implementation is `spec://mvp/EFFECTIVE-DATES#summary`.
+3. Show confirmed start and end dates alongside the quotation and its edition, with the source and affected provision. Show unestablished dates as unknown. An absent end date cannot establish current validity. The detailed contract is approved at `spec://mvp/EFFECTIVE-DATES#summary`.
 
 **Rationale:** The first step simplifies the existing form of importation; the second solves a problem that a literal search alone cannot cope with: an indication of the cancellation of a paragraph may not contain the desired words; the third depends on the accuracy of the connection between the amendment and the specific provision.
 

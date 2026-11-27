@@ -70,6 +70,7 @@ CREATE TABLE IF NOT EXISTS document_relations (
     instruction_start INTEGER NOT NULL,
     instruction_end INTEGER NOT NULL,
     notes TEXT NOT NULL,
+    position_revision INTEGER NOT NULL DEFAULT 0,
     CHECK (source_document_id <> target_document_id),
     CHECK (0 <= target_start AND target_start <= affected_start
            AND affected_start < affected_end AND affected_end <= target_end),
@@ -84,6 +85,28 @@ CREATE TABLE IF NOT EXISTS document_relations (
 );
 CREATE INDEX IF NOT EXISTS document_relations_source_page
     ON document_relations (source_file_id, source_page_number);
+CREATE TABLE IF NOT EXISTS effective_date_confirmations (
+    confirmation_id TEXT PRIMARY KEY NOT NULL,
+    relation_id TEXT NOT NULL REFERENCES document_relations(relation_id) ON DELETE CASCADE,
+    boundary TEXT NOT NULL CHECK (boundary IN ('effective_from', 'effective_to')),
+    source_date TEXT NOT NULL,
+    normalized_date TEXT NOT NULL,
+    basis TEXT NOT NULL CHECK (basis = 'stated' OR (basis = 'day_before_cessation' AND boundary = 'effective_to')),
+    confirmed_at TEXT NOT NULL,
+    needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0, 1))
+);
+CREATE INDEX IF NOT EXISTS effective_date_confirmations_relation
+    ON effective_date_confirmations (relation_id);
+CREATE TABLE IF NOT EXISTS effective_date_sources (
+    confirmation_id TEXT NOT NULL REFERENCES effective_date_confirmations(confirmation_id) ON DELETE CASCADE,
+    file_id TEXT NOT NULL,
+    page_number INTEGER NOT NULL,
+    start_offset INTEGER NOT NULL CHECK (start_offset >= 0),
+    end_offset INTEGER NOT NULL CHECK (start_offset < end_offset),
+    PRIMARY KEY (confirmation_id, file_id, page_number, start_offset, end_offset),
+    FOREIGN KEY (file_id, page_number) REFERENCES file_pages(file_id, page_number)
+);
+CREATE INDEX IF NOT EXISTS effective_date_sources_file ON effective_date_sources (file_id);
 """
 
 
@@ -100,5 +123,8 @@ def connect(settings: Settings) -> sqlite3.Connection:
 
 def initialize(settings: Settings) -> None:
     settings.originals_dir.mkdir(parents=True, exist_ok=True)
-    with closing(connect(settings)) as database:
-        database.executescript(SCHEMA)
+    with closing(connect(settings)) as database, database:
+        database.executescript("BEGIN IMMEDIATE;\n" + SCHEMA)
+        columns = {row["name"] for row in database.execute("PRAGMA table_info(document_relations)")}
+        if "position_revision" not in columns:
+            database.execute("ALTER TABLE document_relations ADD COLUMN position_revision INTEGER NOT NULL DEFAULT 0")

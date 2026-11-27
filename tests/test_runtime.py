@@ -55,7 +55,8 @@ class RecordingApplication(Application):
         return {"passage_id": "file-1:2", "file_id": "file-1", "document_id": "document-1",
                 "title": "Test source", "edition_label": None, "jurisdiction": None,
                 "page_number": 2, "page_label": None,
-                "original_url": "http://127.0.0.1:8000/files/file-1#page=2", "amendments": []}
+                "original_url": "http://127.0.0.1:8000/files/file-1#page=2", "amendments": [],
+                "effective_dates": {"scopes": []}}
 
 
 class RuntimeTests(unittest.TestCase):
@@ -82,7 +83,10 @@ class RuntimeTests(unittest.TestCase):
             with closing(sqlite3.connect(settings.database_path)) as database:
                 self.assertEqual(database.execute("PRAGMA integrity_check").fetchone(), ("ok",))
                 tables = {row[0] for row in database.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-                self.assertEqual(tables, {"documents", "document_files", "file_pages", "extraction_runs", "document_relations"})
+                self.assertEqual(tables, {
+                    "documents", "document_files", "file_pages", "extraction_runs", "document_relations",
+                    "effective_date_confirmations", "effective_date_sources",
+                })
                 database.execute("CREATE TABLE sentinel (value TEXT)")
                 database.execute("INSERT INTO sentinel VALUES ('preserved')")
                 database.execute("PRAGMA user_version = 7")

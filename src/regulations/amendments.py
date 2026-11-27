@@ -196,11 +196,13 @@ def read_text(fields: dict[str, str], key: str, label: str) -> str:
 def save(settings: Settings, file_id: str, fields: dict[str, str], relation_id: str | None = None) -> str:
     with closing(connect(settings)) as database, database:
         database.execute("BEGIN IMMEDIATE")
-        if relation_id is not None and database.execute(
-            "SELECT 1 FROM document_relations WHERE target_file_id = ? AND relation_id = ?",
-            (file_id, relation_id),
-        ).fetchone() is None:
-            raise FileNotFoundError("This amendment link is no longer on the card.")
+        if relation_id is not None:
+            previous = database.execute(
+                "SELECT * FROM document_relations WHERE target_file_id = ? AND relation_id = ?",
+                (file_id, relation_id),
+            ).fetchone()
+            if previous is None:
+                raise FileNotFoundError("This amendment link is no longer on the card.")
         target = selected_page(settings, database, file_id, fields.get("target_passage_id", ""), "original")
         source = selected_page(
             settings, database, fields.get("instruction_file_id", ""),
@@ -248,10 +250,18 @@ def save(settings: Settings, file_id: str, fields: dict[str, str], relation_id: 
                 values | {"relation_id": relation_id},
             )
         else:
+            position_changed = any(previous[key] != values[key] for key in POSITION_FIELDS)
+            if position_changed:
+                database.execute(
+                    "UPDATE effective_date_confirmations SET needs_review = 1 WHERE relation_id = ?",
+                    (relation_id,),
+                )
             assignments = ", ".join(f"{key} = :{key}" for key in values)
             database.execute(
-                f"UPDATE document_relations SET {assignments} WHERE relation_id = :relation_id",
-                values | {"relation_id": relation_id},
+                f"""UPDATE document_relations
+                    SET {assignments}, position_revision = position_revision + :position_changed
+                    WHERE relation_id = :relation_id""",
+                values | {"relation_id": relation_id, "position_changed": int(position_changed)},
             )
         return relation_id
 

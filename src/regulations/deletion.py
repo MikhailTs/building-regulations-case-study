@@ -56,6 +56,12 @@ def delete_document(settings: Settings, file_id: str) -> None:
         with marker.open("ab") as intent:
             intent.flush()
             os.fsync(intent.fileno())
+        database.execute(
+            """DELETE FROM effective_date_confirmations WHERE confirmation_id IN (
+                   SELECT confirmation_id FROM effective_date_sources WHERE file_id = ?
+               )""",
+            (file_id,),
+        )
         database.execute("DELETE FROM file_pages WHERE file_id = ?", (file_id,))
         database.execute("DELETE FROM extraction_runs WHERE file_id = ?", (file_id,))
         database.execute("DELETE FROM document_files WHERE file_id = ?", (file_id,))

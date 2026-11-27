@@ -1,7 +1,7 @@
 """Shared operations used by HTTP and MCP."""
 
 from .config import Settings
-from . import amendments, imports, search as page_search
+from . import amendments, effective_dates, imports, search as page_search
 from . import deletion
 
 
@@ -56,6 +56,16 @@ class Application:
 
     def delete_amendment(self, file_id: str, relation_id: str) -> None:
         amendments.delete(self.settings, file_id, relation_id)
+
+    def date_confirmations(self, file_id: str, relation_id: str) -> dict:
+        return effective_dates.admin_context(self.settings, file_id, relation_id)
+
+    def save_date_confirmation(self, file_id: str, relation_id: str, fields: dict[str, str],
+                               confirmation_id: str | None = None) -> str:
+        return effective_dates.save(self.settings, file_id, relation_id, fields, confirmation_id)
+
+    def withdraw_date_confirmation(self, file_id: str, relation_id: str, confirmation_id: str) -> None:
+        effective_dates.withdraw(self.settings, file_id, relation_id, confirmation_id)
 
     def search(self, query: str) -> dict:
         return page_search.search(self.settings, query)
