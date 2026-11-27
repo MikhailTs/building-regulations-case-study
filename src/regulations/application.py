@@ -1,7 +1,7 @@
 """Shared operations used by HTTP and MCP."""
 
 from .config import Settings
-from . import imports, search as page_search
+from . import amendments, imports, search as page_search
 from . import deletion
 
 
@@ -32,6 +32,30 @@ class Application:
 
     def deletion_pending(self, file_id: str) -> bool:
         return deletion.deletion_pending(self.settings, file_id)
+
+    def list_amendments(self, file_id: str) -> list[dict]:
+        return amendments.list_for_card(self.settings, file_id)
+
+    def list_amended_cards(self, file_id: str) -> list[dict]:
+        return amendments.list_amended_cards(self.settings, file_id)
+
+    def count_amendments(self, file_id: str) -> int:
+        return amendments.count_for_card(self.settings, file_id)
+
+    def amendment_pages(self, file_id: str) -> list[dict]:
+        return amendments.page_options(self.settings, file_id)
+
+    def amendment_page(self, file_id: str, number: str) -> dict:
+        return amendments.editor_page(self.settings, file_id, number)
+
+    def get_amendment(self, file_id: str, relation_id: str) -> dict:
+        return amendments.get_for_edit(self.settings, file_id, relation_id)
+
+    def save_amendment(self, file_id: str, fields: dict[str, str], relation_id: str | None = None) -> str:
+        return amendments.save(self.settings, file_id, fields, relation_id)
+
+    def delete_amendment(self, file_id: str, relation_id: str) -> None:
+        amendments.delete(self.settings, file_id, relation_id)
 
     def search(self, query: str) -> dict:
         return page_search.search(self.settings, query)

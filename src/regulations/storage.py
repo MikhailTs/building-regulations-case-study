@@ -1,4 +1,4 @@
-"""Initial import schema; no migration or reset of existing SQLite metadata."""
+"""Initialize SQLite collections without rewriting existing data."""
 
 import sqlite3
 from contextlib import closing
@@ -52,6 +52,38 @@ CREATE TABLE IF NOT EXISTS extraction_runs (
     completed_at TEXT NOT NULL,
     error_details TEXT
 );
+CREATE TABLE IF NOT EXISTS document_relations (
+    relation_id TEXT PRIMARY KEY NOT NULL,
+    relation_type TEXT NOT NULL DEFAULT 'amends' CHECK (relation_type = 'amends'),
+    source_document_id TEXT NOT NULL REFERENCES documents(document_id),
+    target_document_id TEXT NOT NULL REFERENCES documents(document_id),
+    source_file_id TEXT NOT NULL,
+    source_page_number INTEGER NOT NULL,
+    target_file_id TEXT NOT NULL,
+    target_page_number INTEGER NOT NULL,
+    target_locator TEXT NOT NULL,
+    target_start INTEGER NOT NULL,
+    target_end INTEGER NOT NULL,
+    affected_start INTEGER NOT NULL,
+    affected_end INTEGER NOT NULL,
+    instruction_locator TEXT NOT NULL,
+    instruction_start INTEGER NOT NULL,
+    instruction_end INTEGER NOT NULL,
+    notes TEXT NOT NULL,
+    CHECK (source_document_id <> target_document_id),
+    CHECK (0 <= target_start AND target_start <= affected_start
+           AND affected_start < affected_end AND affected_end <= target_end),
+    CHECK (0 <= instruction_start AND instruction_start < instruction_end),
+    FOREIGN KEY (source_file_id, source_page_number)
+        REFERENCES file_pages(file_id, page_number) ON DELETE CASCADE,
+    FOREIGN KEY (target_file_id, target_page_number)
+        REFERENCES file_pages(file_id, page_number) ON DELETE CASCADE,
+    UNIQUE (target_file_id, target_page_number, target_start, target_end,
+            affected_start, affected_end, source_file_id, source_page_number,
+            instruction_start, instruction_end)
+);
+CREATE INDEX IF NOT EXISTS document_relations_source_page
+    ON document_relations (source_file_id, source_page_number);
 """
 
 

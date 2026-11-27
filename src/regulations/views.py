@@ -108,7 +108,8 @@ def collection(records: list[dict]) -> str:
     return page("Documents", body)
 
 
-def document_card(record: dict, message: str | None = None) -> str:
+def document_card(record: dict, message: str | None = None, *, links: list[dict] | None = None,
+                  amended_cards: list[dict] | None = None) -> str:
     body = '<header><p class="eyebrow">Imported document</p><h1>' + escape(record["title"]) + '</h1></header>'
     if message:
         body += '<div class="notice" role="alert">' + escape(message) + '</div>'
@@ -148,13 +149,16 @@ def document_card(record: dict, message: str | None = None) -> str:
     for label, key in technical_labels:
         value = record[key]
         body += '<dt>' + label + '</dt><dd>' + escape(str(value) if value is not None else "Unknown") + '</dd>'
-    body += '</dl></details><div class="actions"><a href="/admin/import">Import another PDF</a><a href="/">All documents</a>'
+    body += '</dl></details>'
+    if links is not None:
+        body += amendment_card_links(record["file_id"], links, amended_cards)
+    body += '<div class="actions"><a href="/admin/import">Import another PDF</a><a href="/">All documents</a>'
     body += f'<a href="/admin/files/{record["file_id"]}/edit">Edit metadata</a>'
     body += f'<a href="/admin/files/{record["file_id"]}/delete">Delete document</a></div>'
     return page(record["title"], body)
 
 
-def delete_confirmation(file_id: str, record: dict | None, csrf_token: str, error: str | None = None) -> str:
+def delete_confirmation(file_id: str, record: dict | None, csrf_token: str, error: str | None = None, *, link_count: int = 0) -> str:
     body = '<header><p class="eyebrow">Administrator</p><h1>Delete document permanently?</h1></header>'
     if error:
         body += '<div class="notice error" role="alert">' + escape(error) + '</div>'
@@ -165,6 +169,8 @@ def delete_confirmation(file_id: str, record: dict | None, csrf_token: str, erro
     else:
         body += '<p>The document is no longer in the collection. Finish the pending cleanup.</p>'
     body += '<p>The document, stored PDF and extracted pages will be permanently removed. Old links to its PDF and pages will stop opening. This cannot be undone.</p>'
+    if link_count:
+        body += f'<p>This will also remove {link_count} dependent amendment link{"s" if link_count != 1 else ""}.</p>'
     body += '<p>Other documents and the file you originally uploaded are preserved.</p>'
     body += '<form class="panel" method="post" action="/admin/files/' + escape(file_id, quote=True) + '/delete">'
     body += '<input type="hidden" name="csrf_token" value="' + escape(csrf_token, quote=True) + '">'
@@ -172,6 +178,150 @@ def delete_confirmation(file_id: str, record: dict | None, csrf_token: str, erro
     cancel = '/admin/files/' + quote(file_id, safe='') if record is not None else '/'
     body += '<p><a href="' + cancel + '">Cancel</a></p>'
     return page("Delete document", body)
+
+
+def amendment_base(file_id: str) -> str:
+    return f'/admin/files/{quote(file_id, safe="")}/amendments'
+
+
+def amendment_card_links(file_id: str, links: list[dict], amended_cards: list[dict] | None) -> str:
+    base = amendment_base(file_id)
+    body = f'<section class="panel" id="amendments"><h2>Amendment links</h2><a class="button secondary" href="{base}/new">Add amendment link</a>'
+    if links:
+        body += '<ul class="documents amendment-list">'
+        for link in links:
+            relation_id = link["relation_id"]
+            path = f"{base}/{relation_id}"
+            source_id = link["source_file_id"]
+            edition = link["edition_label"] or "Unknown"
+            body += (
+                f'<li><details class="amendment-detail"><summary>View amendment for <strong>{escape(link["target_locator"])}</strong>'
+                f' · Physical page {link["target_page_number"]}</summary>'
+                f'<div id="amendment-{relation_id}">'
+                '<p class="hint">Description of the change</p>'
+                f'<p class="amendment-description">{escape(link["description"])}</p>'
+                '<p class="hint">Affected text in the original</p>'
+                f'<blockquote class="snippet">{escape(link["affected_excerpt"])}</blockquote>'
+                + amendment_pdf(file_id, link["target_page_number"], link["target_original_available"], "Original position")
+                + '<p class="hint">Amendment instruction</p>'
+                + f'<blockquote class="snippet">{escape(link["instruction_excerpt"])}</blockquote>'
+                + amendment_pdf(source_id, link["source_page_number"], link["source_original_available"], "Amendment instruction")
+                + '</div></details>'
+                + f'<p><a href="/admin/files/{source_id}#amendments">{escape(link["title"])}</a>'
+                  f' · {escape(edition)} · {escape(link["instruction_locator"])}</p>'
+                + f'<div class="actions"><a href="{path}/edit">Edit link</a><a href="{path}/delete">Remove link</a></div></li>'
+            )
+        body += '</ul>'
+    else:
+        body += '<p>No amendments to this document are registered.</p>'
+    if amended_cards:
+        body += '<h3>Documents amended by this act</h3><ul class="documents">'
+        for link in amended_cards:
+            target = f'/admin/files/{link["target_file_id"]}#amendment-{link["relation_id"]}'
+            edition = link["edition_label"] or "Unknown"
+            body += (
+                f'<li><a href="{target}">{escape(link["title"])} · {escape(link["target_locator"])}</a>'
+                f'<span class="hint"> · {escape(edition)} · {escape(link["instruction_locator"])}</span>'
+                f'<p class="amendment-description">{escape(link["description"])}</p></li>'
+            )
+        body += '</ul>'
+    return body + '</section>'
+
+
+def amendment_pdf(file_id: str, number: int, available: bool, label: str) -> str:
+    if not available:
+        return f'<p class="hint">{label} PDF unavailable for verification.</p>'
+    return f'<p><a href="/files/{file_id}#page={number}" target="_blank" rel="noopener">Open {label.lower()} PDF</a></p>'
+
+
+def amendment_form(card: dict, documents: list[dict], values: dict, csrf_token: str,
+                   relation_id: str | None = None, error: str | None = None,
+                   conflict_id: str | None = None) -> str:
+    file_id = card["file_id"]
+    base = amendment_base(file_id)
+    title = "Edit amendment link" if relation_id else "Add amendment link"
+    action = f"{base}/{relation_id}/edit" if relation_id else f"{base}/new"
+    body = f'<header><h1>{title}</h1><p>{escape(card["title"])}</p></header>'
+    if error:
+        body += f'<div class="notice error" role="alert">{escape(error)}'
+        if conflict_id:
+            body += f' <a href="{base}/{conflict_id}/edit">Open existing link</a>'
+        body += '</div>'
+    body += (
+        f'<form method="post" action="{action}" id="amendment-form" data-target-file="{file_id}">'
+        f'<input type="hidden" name="csrf_token" value="{escape(csrf_token, quote=True)}">'
+        '<noscript><p class="notice">Enable JavaScript to select passages for this form.</p></noscript>'
+        '<fieldset class="panel"><legend>Original position</legend>'
+        + amendment_page_picker("target", values, (("target", "Mark full position"), ("affected", "Mark affected text")))
+        + input_field("target_locator", "Position label", values, required=True)
+        + '</fieldset><fieldset class="panel"><legend>Amending instruction</legend>'
+        '<label for="instruction_file_id">Amending document</label>'
+        '<select name="instruction_file_id" id="instruction_file_id" required>'
+        '<option value="">Choose a document</option>'
+    )
+    saved_file = values.get("instruction_file_id", "")
+    for record in documents:
+        candidate = record["file_id"]
+        if candidate == file_id:
+            continue
+        label = record["title"] + (" · " + record["edition_label"] if record["edition_label"] else "")
+        selected = " selected" if candidate == saved_file else ""
+        body += f'<option value="{candidate}"{selected}>{escape(label)}</option>'
+    body += (
+        '</select>'
+        + amendment_page_picker("instruction", values, (("instruction", "Mark instruction"),))
+        + input_field("instruction_locator", "Instruction label", values, required=True)
+        + f'</fieldset><div class="panel"><label for="description">Description of the change</label>'
+        f'<textarea id="description" name="description" rows="3" required>{escape(str(values.get("description", "")))}</textarea></div>'
+        '<p id="amendment-range-error" class="notice error" role="status" hidden>Mark the affected text within the full position.</p>'
+        f'<div class="actions"><button type="submit" disabled>Save link</button>'
+        f'<a href="/admin/files/{file_id}#amendments">Cancel</a></div></form>'
+        '<script type="module" src="/assets/amendment-editor.js"></script>'
+    )
+    return page(title, body)
+
+
+def amendment_page_picker(side: str, values: dict, marks: tuple) -> str:
+    saved = escape(str(values.get(f"{side}_passage_id", "")), quote=True)
+    body = (
+        f'<label for="{side}_passage_id">Physical PDF page</label>'
+        f'<select id="{side}_passage_id" name="{side}_passage_id" data-saved="{saved}" required disabled>'
+        '<option value="">Choose a page</option></select>'
+        f'<p id="{side}-status" class="hint" role="status"></p>'
+        f'<button id="{side}-retry" type="button" class="secondary" hidden>Retry loading page data</button>'
+        f'<p><a id="{side}-original" target="_blank" rel="noopener" hidden>Open PDF at this page</a></p>'
+        f'<label for="{side}-text">Extracted page text</label>'
+        f'<textarea id="{side}-text" class="selection-text" rows="10" readonly disabled></textarea>'
+        '<p class="hint">Select text in the page above, then mark the selection.</p>'
+    )
+    for key, label in marks:
+        start = escape(str(values.get(f"{key}_start", "")), quote=True)
+        end = escape(str(values.get(f"{key}_end", "")), quote=True)
+        body += (
+            f'<input type="hidden" name="{key}_start" value="{start}">'
+            f'<input type="hidden" name="{key}_end" value="{end}">'
+            f'<button type="button" class="secondary" data-mark="{key}" disabled>{label}</button>'
+            f'<blockquote class="snippet" id="{key}-selection" aria-live="polite" hidden></blockquote>'
+        )
+    return body
+
+
+def remove_amendment_form(file_id: str, relation_id: str, values: dict, csrf_token: str,
+                          error: str | None = None) -> str:
+    title = "Remove amendment link?"
+    action = f"{amendment_base(file_id)}/{relation_id}/delete"
+    body = f'<header><h1>{title}</h1></header>'
+    if error:
+        body += f'<p class="notice error" role="alert">{escape(error)}</p>'
+    body += (
+        f'<p>{escape(values["target_locator"])} · {escape(values["instruction_locator"])}</p>'
+        '<p>This removes the selected annotation.</p>'
+        f'<form class="panel" method="post" action="{action}">'
+        f'<input type="hidden" name="csrf_token" value="{escape(csrf_token, quote=True)}">'
+        '<button type="submit" name="confirm" value="delete">Remove link</button></form>'
+        f'<p><a href="/admin/files/{file_id}#amendments">Cancel</a></p>'
+    )
+    return page(title, body)
 
 
 def search_form(query: str = "", response: dict | None = None, error: str | None = None) -> str:
@@ -210,7 +360,8 @@ def search_form(query: str = "", response: dict | None = None, error: str | None
             body += '<h2><a href="' + passage_url + '">' + escape(result["title"]) + '</a></h2>'
             body += source_metadata(result)
             body += '<blockquote class="snippet">' + escape(result["snippet"]) + '</blockquote>'
-            body += '<div class="actions"><a href="' + passage_url + '">Read full page</a><a href="' + escape(result["original_url"], quote=True) + '" target="_blank" rel="noopener">Open original PDF</a></div></article>'
+            body += '<div class="actions"><a href="' + passage_url + '">Read full page</a><a href="' + escape(result["original_url"], quote=True) + '" target="_blank" rel="noopener">Open original PDF</a></div>'
+            body += known_amendments(result) + '</article>'
     return page("Search results", body)
 
 
@@ -224,9 +375,40 @@ def source_metadata(record: dict) -> str:
     )
 
 
+def known_amendments(record: dict) -> str:
+    if not record["amendments"]:
+        return ""
+    body = '<section class="known-amendments"><h2>Known amendments</h2>'
+    for link in record["amendments"]:
+        instruction = link["instruction"]
+        body += (
+            f'<article data-relation-id="{link["relation_id"]}"><h3>{escape(link["target_locator"])}</h3>'
+            '<p class="hint">Affected text in the original</p>'
+            f'<blockquote class="snippet">{escape(link["affected_excerpt"])}</blockquote>'
+        )
+        if "match_overlaps_change" in link:
+            match = ("The search match overlaps the affected text." if link["match_overlaps_change"]
+                     else "The change affects a different part of this position.")
+            body += f'<p class="hint">{match}</p>'
+        body += (
+            f'<p class="amendment-description">{escape(link["description"])}</p>'
+            f'<p><strong>{escape(instruction["title"])} · {escape(instruction["locator"])}</strong></p>'
+            + source_metadata(instruction)
+            + f'<blockquote class="snippet">{escape(instruction["excerpt"])}</blockquote>'
+            + f'<div class="actions"><a href="{escape(record["original_url"], quote=True)}" target="_blank" rel="noopener">Open original position PDF</a>'
+        )
+        if instruction["original_available"]:
+            body += f'<a href="{escape(instruction["original_url"], quote=True)}" target="_blank" rel="noopener">Open amendment instruction PDF</a>'
+        else:
+            body += '<span class="hint">Amendment original unavailable for verification.</span>'
+        body += '</div></article>'
+    return body + '</section>'
+
+
 def passage_page(record: dict) -> str:
     body = '<header><p class="eyebrow">Source page</p><h1>' + escape(record["title"]) + '</h1>'
     body += source_metadata(record) + '</header><p><a class="button" href="' + escape(record["original_url"], quote=True) + '" target="_blank" rel="noopener">Open original PDF at this page</a></p>'
     body += '<section class="panel"><h2>Full extracted page text</h2><p class="hint">Compare quotations with the original; PDF layout and extraction can differ.</p>'
-    body += '<pre class="passage-text" data-passage-id="' + escape(record["passage_id"], quote=True) + '">' + escape(record["text"]) + '</pre></section><a href="/search">Back to search</a>'
+    body += '<pre class="passage-text" data-passage-id="' + escape(record["passage_id"], quote=True) + '">' + escape(record["text"]) + '</pre></section>'
+    body += known_amendments(record) + '<p><a href="/search">Back to search</a></p>'
     return page(record["title"], body)

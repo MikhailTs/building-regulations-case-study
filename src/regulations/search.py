@@ -1,33 +1,19 @@
 """Shared page search/retrieval: spec://mvp/SEARCH#search and its coverage contract."""
 
 import re
+from bisect import bisect_right
 from contextlib import closing
-from uuid import UUID
 
+from . import amendments
 from .config import Settings
-from .imports import CARD_QUERY, original_path
+from .imports import CARD_QUERY
+from .passages import (
+    PAGE_QUERY, OriginalUnavailable, PassageNotFound, original_available,
+    page_identity, parse_passage_id, require_page,
+)
 from .storage import connect
 
-PAGE_QUERY = """
-SELECT d.document_id, d.title, d.edition_label, d.jurisdiction,
-       f.file_id, p.page_number, p.page_label, p.text
-FROM file_pages p
-JOIN document_files f ON f.file_id = p.file_id
-JOIN documents d ON d.document_id = f.document_id
-JOIN extraction_runs r ON r.file_id = f.file_id
-WHERE r.extraction_status IN ('succeeded', 'partial') AND trim(p.text) <> ''
-"""
-
-
 class InvalidQuery(ValueError):
-    pass
-
-
-class PassageNotFound(LookupError):
-    pass
-
-
-class OriginalUnavailable(FileNotFoundError):
     pass
 
 
@@ -50,23 +36,25 @@ def normalized_text(text: str) -> tuple[str, list[int]]:
     return "".join(characters), offsets
 
 
-def original_available(settings: Settings, file_id: str) -> bool:
-    try:
-        with original_path(settings, file_id).open("rb"):
-            return True
-    except OSError:
-        return False
+def matching_amendments(settings, rows, text, available, normalized, offsets, needle, start):
+    if not rows:
+        return []
+    starts, ends = [], []
+    while start != -1:
+        starts.append(offsets[start])
+        ends.append(offsets[start + len(needle) - 1] + 1)
+        start = normalized.find(needle, start + 1)
 
+    def overlaps(left: int, right: int) -> bool:
+        # Includes overlapping hits and casefold expansions mapped to one character.
+        index = bisect_right(ends, left)
+        return index < len(starts) and starts[index] < right
 
-def page_identity(settings: Settings, row) -> dict:
-    return {
-        "passage_id": f'{row["file_id"]}:{row["page_number"]}',
-        "document_id": row["document_id"], "file_id": row["file_id"],
-        "title": row["title"], "edition_label": row["edition_label"],
-        "jurisdiction": row["jurisdiction"], "page_number": row["page_number"],
-        "page_label": row["page_label"],
-        "original_url": f'{settings.http_base_url}/files/{row["file_id"]}#page={row["page_number"]}',
-    }
+    return [
+        amendments.reader_record(settings, row, text, available[row["source_file_id"]])
+        | {"match_overlaps_change": overlaps(row["affected_start"], row["affected_end"])}
+        for row in rows if overlaps(row["target_start"], row["target_end"])
+    ]
 
 
 def search(settings: Settings, query: str) -> dict:
@@ -77,7 +65,7 @@ def search(settings: Settings, query: str) -> dict:
         database.execute("BEGIN")  # One snapshot of committed extraction results.
         for row in database.execute(CARD_QUERY + " ORDER BY d.title COLLATE NOCASE, f.file_id"):
             file_id = row["file_id"]
-            available[file_id] = original_available(settings, file_id)
+            available[file_id] = original_available(settings, file_id, database)
             reasons = []
             if row["extraction_status"] == "failed":
                 reasons.append("extraction_failed")
@@ -101,30 +89,36 @@ def search(settings: Settings, query: str) -> dict:
         for row in database.execute(PAGE_QUERY + " ORDER BY d.title COLLATE NOCASE, f.file_id, p.page_number"):
             if not available.get(row["file_id"], False):
                 continue
-            normalized, offsets = normalized_text(row["text"])
+            text = row["text"]
+            normalized, offsets = normalized_text(text)
             start = normalized.find(needle)
             if start == -1:
                 continue
             first, last = offsets[start], offsets[start + len(needle) - 1] + 1
-            left, right = max(0, first - 100), min(len(row["text"]), last + 100)
-            snippet = ("…" if left else "") + row["text"][left:right] + ("…" if right < len(row["text"]) else "")
-            results.append(page_identity(settings, row) | {"snippet": snippet})
+            left, right = max(0, first - 100), min(len(text), last + 100)
+            snippet = ("…" if left else "") + text[left:right] + ("…" if right < len(text) else "")
+            relations = amendments.rows_for_page(database, row["file_id"], row["page_number"])
+            results.append(page_identity(settings, row) | {
+                "snippet": snippet,
+                "amendments": matching_amendments(settings, relations, text, available, normalized, offsets, needle, start),
+            })
     return {"query": query, "results": results, "issues": issues}
 
 
 def get_passage(settings: Settings, passage_id: str) -> dict:
-    try:
-        file_id, number = passage_id.rsplit(":", 1)
-        page_number = int(number)
-        if (str(UUID(file_id)) != file_id or str(page_number) != number
-                or not 1 <= page_number <= 2**63 - 1):
-            raise ValueError
-    except (AttributeError, ValueError) as error:
-        raise PassageNotFound("Unknown passage identifier.") from error
+    file_id, page_number = parse_passage_id(passage_id)
     with closing(connect(settings)) as database:
-        row = database.execute(PAGE_QUERY + " AND f.file_id = ? AND p.page_number = ?", (file_id, page_number)).fetchone()
-    if row is None:
-        raise PassageNotFound("Unknown passage or no extracted text is available for that page.")
-    if not original_available(settings, file_id):
-        raise OriginalUnavailable("The original PDF is unavailable; this page cannot currently be verified.")
-    return page_identity(settings, row) | {"text": row["text"]}
+        database.execute("BEGIN")
+        row = require_page(settings, database, file_id, page_number)
+        relations = amendments.rows_for_page(database, file_id, page_number)
+        available = {
+            source_id: original_available(settings, source_id, database)
+            for source_id in {relation["source_file_id"] for relation in relations}
+        }
+        return page_identity(settings, row) | {
+            "text": row["text"],
+            "amendments": [
+                amendments.reader_record(settings, relation, row["text"], available[relation["source_file_id"]])
+                for relation in relations
+            ],
+        }

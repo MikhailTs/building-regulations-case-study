@@ -214,8 +214,8 @@ Decision: 2026-11-25, project owner: "Yes, deletion of the card = deletion of th
 **Normative:** Three successive steps have been taken in the development plan, and their implementation and impact assessment are relevant to future work.
 
 1. During import, suggest a title, language and edition label based on evidence in the PDF. Show the evidence for each suggestion. Before saving, the administrator can accept, edit or reject a suggestion and fill in a required field manually. An unknown edition can be left blank. The detailed contract is approved at `spec://mvp/IMPORT-SUGGESTIONS#summary`.
-2. Let the administrator link a specific provision of the original edition with a known amendment and specify the boundaries of the change. When searching for a position through the UI or MCP, the reader receives a separate link to the original text and a link to the amendment instruction.
-3. Next to the quotation and the already displayed edition, show the confirmed start and end dates, indicating the source and the affected position, unspecified dates as unknown, you can not infer current status from the absence of an end date.
+2. Let the administrator link a specific provision in the original edition to a known amendment and identify the boundaries of the change. In UI or MCP search for that provision, the reader gets separate links to the original text and the amendment instruction. The detailed contract is approved at `spec://mvp/AMENDMENTS#summary`.
+3. Next to the quotation and the already displayed edition, show the confirmed start and end dates, indicating the source and the affected position. Unspecified dates as unknown. No end date can be deduced from the current status. The draft contract for implementation is `spec://mvp/EFFECTIVE-DATES#summary`.
 
 **Rationale:** The first step simplifies the existing form of importation; the second solves a problem that a literal search alone cannot cope with: an indication of the cancellation of a paragraph may not contain the desired words; the third depends on the accuracy of the connection between the amendment and the specific provision.
 
